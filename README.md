@@ -9,7 +9,7 @@ dotnet build -c Release
 .\bin\Release\net10.0-windows\Actions.exe
 ```
 
-**Ctrl + Alt + Space** opens and hides the palette. Launching the executable again brings up the running instance. **Esc** dismisses the palette and restores focus where appropriate. To quit completely, right-click the Actions icon in the system tray and choose **Quit Actions**.
+**Alt + Space** opens and hides the palette (if already occupied by another app, Actions falls back to `Ctrl + Alt + Space`; you can also switch between `Alt + Space`, `Ctrl + Space`, and `Ctrl + Alt + Space` anytime from the tray menu under **Shortcut**). Launching the executable again brings up the running instance. **Esc** dismisses the palette and restores focus where appropriate. To quit completely, right-click the Actions icon in the system tray and choose **Quit Actions**.
 
 ## Installation & Windows Startup
 
@@ -61,6 +61,13 @@ Get-Content .\.check\check.txt
 This renders window snapshots into `.check/`, verifies English core + language overlays, fuzzy search, selection, and confirmation on stubbed handlers, and tests reading system volume without changing it.
 
 To include live MiniLM CPU integration checks, replace `--check` with `--check-model`.
+
+To run the headless end-to-end user scenario suite (`tests/scenarios.json`) through search, MiniLM, fusion, and relative-volume resolution with a compact `PASS`/`PARTIAL`/`FAIL` report:
+
+```powershell
+.\bin\Release\net10.0-windows\Actions.exe --check-scenarios .check | Out-Null
+Get-Content .\.check\scenarios.txt
+```
 
 After quitting Actions from the tray, you can verify hotkey toggle and window lifecycle with:
 

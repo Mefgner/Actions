@@ -51,8 +51,8 @@ public partial class SetupWindow : Window
             await Task.Run(() => InstallerEngine.Install(options, msg => Dispatcher.Invoke(() => StatusText.Text = msg)));
             RefreshState();
             StatusText.Text = options.StartWithWindows
-                ? "Installed successfully. Actions will start automatically with Windows (press Ctrl + Alt + Space anytime)."
-                : "Installed successfully. Press Ctrl + Alt + Space or open Actions from the Start Menu.";
+                ? "Installed successfully. Actions will start automatically with Windows (press Alt + Space anytime)."
+                : "Installed successfully. Press Alt + Space or open Actions from the Start Menu.";
         }
         catch (Exception ex)
         {

@@ -1,0 +1,15 @@
+{
+  "defaultReadVolume": 40,
+  "scenarios": [
+    { "input": "notepad", "expect": "Notepad" },
+    { "input": "calculator", "expect": "Notepad" },
+    { "input": "calculator", "expect": null },
+    { "input": "calculator", "expect": "NotACommand" },
+    { "input": "sound", "expect": "Sound" },
+    { "input": "volume 35", "expect": "Volume", "percent": 99 },
+    { "input": "decrease volume by 20", "expect": "Volume", "deltaStep": 5 },
+    { "input": "louder", "expect": "Volume", "targetPercent": 99 },
+    { "input": "открой папку загрузок", "expect": "Downloads", "uiLang": "ru", "expectTitle": "Downloads" },
+    { "input": "calculator", "expect": "Calculator", "requireMl": true }
+  ]
+}

@@ -27,6 +27,7 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 | `suggest.py` | Lightweight CPU MiniLM worker (reads `locales/*.json` automatically) | Enabling a newly supported trained ML command |
 | `pack_model.py` | Auto-packs compact ONNX + `vocab.tsv` into `.model/` | Rarely |
 | `Checks.cs` | Automated checks (`--check`, `--check-model`, `--check-window`) | **Always** — add tests for every new feature |
+| `ScenarioChecks.cs` + `tests/scenarios.json` | Headless end-to-end scenario suite (`--check-scenarios`) | When adding/changing actions, aliases, ranking, or ML flows |
 
 **Do NOT edit** during routine feature tasks: `App.xaml`, `app.manifest`, `Localization.cs`, or `models/full_attention_741.npz`.
 
@@ -165,6 +166,8 @@ dotnet build -c Release
 Get-Content .\.check\check.txt
 .\bin\Release\net10.0-windows\Actions.exe --check-model .check | Out-Null
 Get-Content .\.check\check.txt
+.\bin\Release\net10.0-windows\Actions.exe --check-scenarios .check | Out-Null
+Get-Content .\.check\scenarios.txt
 ```
 
 When no running Actions instance is open in the tray, also run:

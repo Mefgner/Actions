@@ -46,6 +46,7 @@ public partial class Palette : Window
     internal Action<Suggestion> Execute = WindowsActions.Execute;
     internal Func<int> ReadVolume = WindowsActions.ReadVolume;
     bool hotkeyRegistered = true;
+    ShortcutPreset activeShortcut = ShortcutPresets.Default;
 
     public Palette()
     {
@@ -54,22 +55,25 @@ public partial class Palette : Window
         timer.Tick += (_, _) => Refresh();
         Localization.LanguageChanged += OnLanguageChanged;
         Closed += (_, _) => Localization.LanguageChanged -= OnLanguageChanged;
-        ApplyLanguage(hotkeyRegistered);
+        ApplyLanguage(hotkeyRegistered, activeShortcut);
     }
 
-    internal void ApplyLanguage(bool registered)
+    internal void ApplyLanguage(bool registered, ShortcutPreset? shortcut = null)
     {
         hotkeyRegistered = registered;
+        if (shortcut != null) activeShortcut = shortcut;
         var ui = Localization.Ui;
         Hint.Text = ui.Hint;
-        ShortcutHint.Text = registered ? ui.ShortcutHint : ui.TrayOnlyHint;
+        ShortcutHint.Text = registered
+            ? Localization.FormatTemplate(ui.ShortcutHint, activeShortcut.FormatLabel(ui))
+            : ui.TrayOnlyHint;
         EscapeButton.ToolTip = ui.HideTooltip;
         AutomationProperties.SetName(Query, ui.QueryName);
         AutomationProperties.SetName(Volume, ui.VolumeName);
         Refresh();
     }
 
-    void OnLanguageChanged() => Dispatcher.BeginInvoke(() => ApplyLanguage(hotkeyRegistered));
+    void OnLanguageChanged() => Dispatcher.BeginInvoke(() => ApplyLanguage(hotkeyRegistered, activeShortcut));
 
     internal void Present()
     {

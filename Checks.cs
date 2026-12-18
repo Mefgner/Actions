@@ -76,6 +76,11 @@ internal static class Checks
             Check(Search.Merge([], [new ModelPrediction("OPEN_EDITOR", null, 0.70)]).Length == 0, "standalone threshold");
             Check(Search.Merge([], [new ModelPrediction("OPEN_EDITOR", null, 0.85)]).Single().Item.Id == Command.Notepad, "standalone accept");
 
+            // Shortcut presets & fallback order check
+            Check(ShortcutPresets.Default.Id == "alt+space", "default shortcut alt+space");
+            Check(ShortcutPresets.FallbackOrder(ShortcutPresets.Default)[1].Id == "ctrl+alt+space", "fallback to ctrl+alt+space");
+            Check(Localization.FormatTemplate(Localization.Ui.ShortcutHint, ShortcutPresets.Default.FormatLabel(Localization.Ui)) == "Open  Alt + Space", "en shortcut label");
+
             // UI switching check (en -> ru -> en)
             Localization.SetLanguage("ru", persist: false);
             Check(ActionCatalog.Home[0].Title == "Загрузки" && Localization.Ui.Hint == "Что сделать?", "ru ui overlay");
@@ -167,7 +172,7 @@ internal static class Checks
     {
         try
         {
-            Check(registered, "Ctrl+Alt+Space unavailable");
+            Check(registered, "Global shortcut unavailable");
             void Toggle()
             {
                 bool handled = false;

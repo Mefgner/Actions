@@ -18,8 +18,11 @@ internal sealed record UiStrings(
     string TrayShowShortcut,
     string TrayTooltip,
     string TrayStartWithWindows,
+    string TrayShortcut,
     string TrayLanguage,
     string TrayExit,
+    string SpaceKey,
+    string ShortcutBusy,
     string ErrorReadVolume,
     string ErrorExecute,
     string UninstallConfirm,
@@ -59,17 +62,20 @@ internal static class Localization
 {
     public static readonly UiStrings EnglishUi = new(
         Hint: "What to do?",
-        ShortcutHint: "Open  Ctrl + Alt + Space",
+        ShortcutHint: "Open  {0}",
         TrayOnlyHint: "Open from the tray icon",
         HideTooltip: "Hide Actions",
         QueryName: "Command",
         VolumeName: "Volume",
         TrayShow: "Show Actions",
-        TrayShowShortcut: "Show Actions     Ctrl+Alt+Space",
-        TrayTooltip: "Actions  ·  Ctrl+Alt+Space",
+        TrayShowShortcut: "Show Actions     {0}",
+        TrayTooltip: "Actions  ·  {0}",
         TrayStartWithWindows: "Start with Windows",
+        TrayShortcut: "Shortcut",
         TrayLanguage: "Language",
         TrayExit: "Quit Actions",
+        SpaceKey: "Space",
+        ShortcutBusy: "{0} is already used by another app.",
         ErrorReadVolume: "Could not read device volume.",
         ErrorExecute: "Could not run the action. Check that the device or app is available.",
         UninstallConfirm: "Uninstall Actions and remove its startup entry and Start Menu shortcut?",
@@ -110,14 +116,20 @@ internal static class Localization
                 TrayShowShortcut: u.TrayShowShortcut ?? EnglishUi.TrayShowShortcut,
                 TrayTooltip: u.TrayTooltip ?? EnglishUi.TrayTooltip,
                 TrayStartWithWindows: u.TrayStartWithWindows ?? EnglishUi.TrayStartWithWindows,
+                TrayShortcut: u.TrayShortcut ?? EnglishUi.TrayShortcut,
                 TrayLanguage: u.TrayLanguage ?? EnglishUi.TrayLanguage,
                 TrayExit: u.TrayExit ?? EnglishUi.TrayExit,
+                SpaceKey: u.SpaceKey ?? EnglishUi.SpaceKey,
+                ShortcutBusy: u.ShortcutBusy ?? EnglishUi.ShortcutBusy,
                 ErrorReadVolume: u.ErrorReadVolume ?? EnglishUi.ErrorReadVolume,
                 ErrorExecute: u.ErrorExecute ?? EnglishUi.ErrorExecute,
                 UninstallConfirm: u.UninstallConfirm ?? EnglishUi.UninstallConfirm,
                 UninstallDone: u.UninstallDone ?? EnglishUi.UninstallDone);
         }
     }
+
+    public static string FormatTemplate(string template, string value) =>
+        template.Contains("{0}", StringComparison.Ordinal) ? string.Format(template, value) : template;
 
     public static event Action? LanguageChanged;
 
@@ -231,29 +243,52 @@ internal static class Localization
         return Path.Combine(root, ".settings.json");
     }
 
-    static string LoadSavedLanguage()
+    public static string LoadSavedShortcut() => ReadSetting("shortcut") ?? ShortcutPresets.DefaultId;
+
+    public static void SaveShortcut(string shortcutId) => WriteSetting("shortcut", shortcutId);
+
+    static string LoadSavedLanguage() => ReadSetting("language") ?? "en";
+
+    static void SaveLanguage(string code) => WriteSetting("language", code);
+
+    static string? ReadSetting(string key)
     {
         try
         {
             var path = SettingsPath();
-            if (path == null || !File.Exists(path)) return "en";
+            if (path == null || !File.Exists(path)) return null;
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            if (doc.RootElement.TryGetProperty("language", out var prop) && prop.GetString() is string lang)
-                return lang.Trim().ToLowerInvariant();
+            if (doc.RootElement.TryGetProperty(key, out var prop) && prop.GetString() is string val)
+                return val.Trim().ToLowerInvariant();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
-        return "en";
+        return null;
     }
 
-    static void SaveLanguage(string code)
+    static void WriteSetting(string key, string value)
     {
         try
         {
             var path = SettingsPath();
             if (path == null) return;
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    {
+                        if (prop.Value.ValueKind == JsonValueKind.String && prop.Value.GetString() is string s)
+                            values[prop.Name] = s;
+                    }
+                }
+                catch (JsonException) { }
+            }
+            values[key] = value;
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(path, JsonSerializer.Serialize(new { language = code }));
+            File.WriteAllText(path, JsonSerializer.Serialize(values));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

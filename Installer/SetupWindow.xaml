@@ -85,7 +85,7 @@
                 </Viewbox>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="Actions Setup" FontSize="20" FontWeight="SemiBold"/>
-                    <TextBlock Text="Fast command palette for Windows  ·  Ctrl + Alt + Space" Foreground="#687285" FontSize="12.5" Margin="0,2,0,0"/>
+                    <TextBlock Text="Fast command palette for Windows  ·  Alt + Space" Foreground="#687285" FontSize="12.5" Margin="0,2,0,0"/>
                 </StackPanel>
             </Grid>
 

@@ -22,6 +22,7 @@ public partial class App : Application
     Forms.NotifyIcon? tray;
     nint handle;
     bool registered;
+    ShortcutPreset activeShortcut = ShortcutPresets.Default;
     HwndSourceHook? shortcutHook;
     LocalModel? model;
     Palette? palette;
@@ -32,6 +33,16 @@ public partial class App : Application
         if (e.Args is ["--check" or "--check-model", var directory])
         {
             Shutdown(Checks.Run(Path.GetFullPath(directory), e.Args[0] == "--check-model"));
+            return;
+        }
+        if (e.Args is ["--check-scenarios", var scenarioDir])
+        {
+            Shutdown(ScenarioChecks.Run(Path.GetFullPath(scenarioDir)));
+            return;
+        }
+        if (e.Args is ["--check-scenarios", var scenarioDir2, var scenarioFile])
+        {
+            Shutdown(ScenarioChecks.Run(Path.GetFullPath(scenarioDir2), scenarioFile));
             return;
         }
         if (e.Args.Contains("--quit", StringComparer.OrdinalIgnoreCase))
@@ -82,7 +93,7 @@ public partial class App : Application
             return 0;
         };
         HwndSource.FromHwnd(handle)!.AddHook(shortcutHook);
-        registered = RegisterHotKey(handle, Shortcut, 0x4003, 0x20);
+        RegisterInitialShortcut();
         subscription = ThreadPool.RegisterWaitForSingleObject(signal,
             (_, _) => Dispatcher.BeginInvoke(palette.Present), null, Timeout.Infinite, false);
         quitSubscription = ThreadPool.RegisterWaitForSingleObject(quitSignal,
@@ -99,7 +110,7 @@ public partial class App : Application
         };
         RebuildTray();
         Localization.LanguageChanged += RebuildTray;
-        palette.ApplyLanguage(registered);
+        palette.ApplyLanguage(registered, activeShortcut);
 
         if (e.Args is ["--check-window", var log])
         {
@@ -128,13 +139,67 @@ public partial class App : Application
         catch (Exception ex) when (ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { }
     }
 
+    void RegisterInitialShortcut()
+    {
+        var preferred = ShortcutPresets.Find(Localization.LoadSavedShortcut());
+        foreach (var preset in ShortcutPresets.FallbackOrder(preferred))
+        {
+            if (RegisterHotKey(handle, Shortcut, preset.Modifiers, preset.Key))
+            {
+                activeShortcut = preset;
+                registered = true;
+                return;
+            }
+        }
+        activeShortcut = preferred;
+        registered = false;
+    }
+
+    void SwitchShortcut(ShortcutPreset next)
+    {
+        if (registered && activeShortcut.Id == next.Id) return;
+        var previous = activeShortcut;
+        bool wasRegistered = registered;
+        if (wasRegistered)
+        {
+            UnregisterHotKey(handle, Shortcut);
+            registered = false;
+        }
+
+        if (RegisterHotKey(handle, Shortcut, next.Modifiers, next.Key))
+        {
+            activeShortcut = next;
+            registered = true;
+            Localization.SaveShortcut(next.Id);
+            palette?.ApplyLanguage(registered, activeShortcut);
+            RebuildTray();
+            return;
+        }
+
+        // Restore previous working shortcut if the chosen one is occupied by another app.
+        if (wasRegistered && RegisterHotKey(handle, Shortcut, previous.Modifiers, previous.Key))
+        {
+            activeShortcut = previous;
+            registered = true;
+        }
+        palette?.ApplyLanguage(registered, activeShortcut);
+        RebuildTray();
+
+        var ui = Localization.Ui;
+        tray?.ShowBalloonTip(3000, "Actions",
+            Localization.FormatTemplate(ui.ShortcutBusy, next.FormatLabel(ui)),
+            Forms.ToolTipIcon.Warning);
+    }
+
     void RebuildTray()
     {
         if (tray == null || palette == null) return;
         var ui = Localization.Ui;
+        var label = activeShortcut.FormatLabel(ui);
         var oldMenu = tray.ContextMenuStrip;
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add(registered ? ui.TrayShowShortcut : ui.TrayShow, null, (_, _) => palette.Present());
+        menu.Items.Add(registered ? Localization.FormatTemplate(ui.TrayShowShortcut, label) : ui.TrayShow,
+            null, (_, _) => palette.Present());
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         var startupItem = new Forms.ToolStripMenuItem(ui.TrayStartWithWindows)
@@ -149,6 +214,19 @@ public partial class App : Application
         };
         menu.Items.Add(startupItem);
 
+        var shortcutMenu = new Forms.ToolStripMenuItem(ui.TrayShortcut);
+        foreach (var preset in ShortcutPresets.All)
+        {
+            var item = new Forms.ToolStripMenuItem(preset.FormatLabel(ui))
+            {
+                Checked = registered && activeShortcut.Id == preset.Id
+            };
+            var chosen = preset;
+            item.Click += (_, _) => SwitchShortcut(chosen);
+            shortcutMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(shortcutMenu);
+
         if (Localization.Overlays.Count > 0)
         {
             var langMenu = new Forms.ToolStripMenuItem(ui.TrayLanguage);
@@ -161,7 +239,7 @@ public partial class App : Application
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(ui.TrayExit, null, (_, _) => Shutdown());
         tray.ContextMenuStrip = menu;
-        tray.Text = registered ? ui.TrayTooltip : "Actions";
+        tray.Text = registered ? Localization.FormatTemplate(ui.TrayTooltip, label) : "Actions";
         oldMenu?.Dispose();
     }
 
