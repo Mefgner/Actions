@@ -1,0 +1,406 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Actions;
+
+internal sealed record SearchHit(Suggestion Item, double Score);
+internal sealed record ModelPrediction(string Command, int? Percent, double Confidence);
+
+internal static class Search
+{
+    const double LexicalCutoff = 0.58;
+    const double StrongLexicalThreshold = 0.88;
+    const double StandaloneModelThreshold = 0.80;
+    const double HybridModelThreshold = 0.50;
+
+    // English core grammar (always active, even with zero language overlays).
+    static readonly string[] CoreLeadingVerbs = ["open", "launch", "show", "start", "set", "folder"];
+    static readonly string[] CoreBlockingWords = ["not", "never", "cancel", "don't", "don’t", "close", "quit", "exit", "delete", "minimize"];
+    static readonly string[] CoreInvalidNumberWords = ["minus"];
+    static readonly string[] CoreTrailingPrepositions = ["to", "at"];
+    const string BaseKeyboardLayout = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+
+    static readonly Regex NumberToken = new(
+        @"(?:(?<=^|\s)|(?<=[^\d\s]))(\d{1,4})\s*%?(?=$|\s)",
+        RegexOptions.Compiled);
+
+    static Regex leadingVerbs = null!;
+    static Regex blockingIntent = null!;
+    static Regex invalidNumber = null!;
+    static Regex trailingPreposition = null!;
+    static Dictionary<char, char> charFold = [];
+    static string[] overlayLayouts = [];
+    static Dictionary<Command, string[]> allAliases = [];
+    static Dictionary<Command, string[]> aliasVocab = [];
+
+    static Search()
+    {
+        RebuildRules();
+    }
+
+    /// <summary>
+    /// Rebuilds search rules from the English core plus every loaded language overlay in locales/*.json.
+    /// </summary>
+    public static void RebuildRules()
+    {
+        var verbs = new List<string>(CoreLeadingVerbs);
+        var blocking = new List<string>(CoreBlockingWords);
+        var invalidWords = new List<string>(CoreInvalidNumberWords);
+        var prepositions = new List<string>(CoreTrailingPrepositions);
+        var folds = new Dictionary<char, char>();
+        var layouts = new List<string>();
+
+        foreach (var pack in Localization.Overlays)
+        {
+            var s = pack.Search;
+            if (s == null) continue;
+            if (s.LeadingVerbs != null) verbs.AddRange(s.LeadingVerbs);
+            if (s.BlockingWords != null) blocking.AddRange(s.BlockingWords);
+            if (s.InvalidNumberWords != null) invalidWords.AddRange(s.InvalidNumberWords);
+            if (s.TrailingPrepositions != null) prepositions.AddRange(s.TrailingPrepositions);
+            if (s.CharFold != null)
+            {
+                foreach (var (from, to) in s.CharFold)
+                {
+                    if (from.Length == 1 && to.Length == 1)
+                        folds[char.ToLowerInvariant(from[0])] = char.ToLowerInvariant(to[0]);
+                }
+            }
+            if (!string.IsNullOrEmpty(s.KeyboardLayout) && s.KeyboardLayout.Length == BaseKeyboardLayout.Length)
+                layouts.Add(s.KeyboardLayout.ToLowerInvariant());
+        }
+
+        charFold = folds;
+        overlayLayouts = layouts.ToArray();
+
+        static string JoinEscaped(IEnumerable<string> words) =>
+            string.Join("|", words
+                .Where(w => !string.IsNullOrWhiteSpace(w))
+                .Select(w => w.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .OrderByDescending(w => w.Length)
+                .Select(Regex.Escape));
+
+        leadingVerbs = new Regex($@"^(?:(?:{JoinEscaped(verbs)}) )+", RegexOptions.Compiled);
+        blockingIntent = new Regex($@"(?:^|\s)(?:{JoinEscaped(blocking)})(?:\s|$)", RegexOptions.Compiled);
+        invalidNumber = new Regex($@"(?:[-−]\s*\d|(?:{JoinEscaped(invalidWords)})\s+\d)", RegexOptions.Compiled);
+        trailingPreposition = new Regex($@"(?:\s+(?:{JoinEscaped(prepositions)}))+$", RegexOptions.Compiled);
+
+        allAliases = ActionCatalog.All.ToDictionary(
+            spec => spec.Id,
+            spec => Localization.GetAllAliases(spec).Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
+        aliasVocab = allAliases.ToDictionary(
+            kv => kv.Key,
+            kv => kv.Value
+                .SelectMany(a => a.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray());
+    }
+
+    public static Suggestion? FromModel(string name, int? percent)
+    {
+        var spec = ActionCatalog.FindByModelCommand(name);
+        if (spec == null) return null;
+        if (spec.SupportsPercent)
+        {
+            if (percent is not (>= 0 and <= 100)) return null;
+        }
+        else if (percent != null)
+        {
+            return null;
+        }
+        return spec.ToSuggestion(percent);
+    }
+
+    public static Suggestion[] Find(string input) =>
+        FindScored(input).Select(x => x.Item).ToArray();
+
+    public static SearchHit[] FindScored(string input)
+    {
+        var raw = Normalize(input);
+        if (raw == "")
+            return ActionCatalog.Home.Select(x => new SearchHit(x, 1.0)).ToArray();
+
+        if (blockingIntent.IsMatch(raw))
+            return [];
+
+        var hits = ScoreQuery(raw, 1.0);
+        if (hits.Length > 0) return hits;
+
+        // Retry with swapped keyboard layouts from installed overlays (e.g. QWERTY <-> ЙЦУКЕН).
+        foreach (var layout in overlayLayouts)
+        {
+            var swapped = SwapLayout(raw, layout);
+            if (swapped == raw || blockingIntent.IsMatch(swapped)) continue;
+            var recovered = ScoreQuery(swapped, 0.96);
+            if (recovered.Length > 0) return recovered;
+        }
+
+        return [];
+    }
+
+    public static bool NeedsModel(string input, SearchHit[] lexical)
+    {
+        var raw = Normalize(input);
+        if (raw.Length < 4 || blockingIntent.IsMatch(raw))
+            return false;
+        return lexical.Length == 0 || lexical[0].Score < StrongLexicalThreshold;
+    }
+
+    /// <summary>
+    /// Fuses instant fuzzy/lexical hits with semantic ML predictions.
+    /// Standalone ML suggestions keep a strict 0.80 floor; hybrid agreement boosts shared candidates.
+    /// </summary>
+    public static SearchHit[] Merge(SearchHit[] lexical, ModelPrediction[] ml)
+    {
+        if (ml.Length == 0) return lexical;
+
+        var combined = new Dictionary<Command, SearchHit>();
+        foreach (var hit in lexical)
+            combined[hit.Item.Id] = hit;
+
+        foreach (var pred in ml)
+        {
+            var suggestion = FromModel(pred.Command, pred.Percent);
+            if (suggestion == null) continue;
+
+            if (combined.TryGetValue(suggestion.Id, out var existing))
+            {
+                if (pred.Confidence < HybridModelThreshold) continue;
+                var mergedItem = existing.Item.Percent == null && suggestion.Percent != null
+                    ? suggestion
+                    : existing.Item;
+                double boosted = Math.Min(1.05, Math.Max(existing.Score, pred.Confidence) + 0.12);
+                combined[suggestion.Id] = new SearchHit(mergedItem, boosted);
+            }
+            else if (pred.Confidence >= StandaloneModelThreshold)
+            {
+                combined[suggestion.Id] = new SearchHit(suggestion, pred.Confidence * 0.90);
+            }
+        }
+
+        return combined.Values
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
+            .Take(3)
+            .ToArray();
+    }
+
+    static SearchHit[] ScoreQuery(string raw, double multiplier)
+    {
+        var query = leadingVerbs.Replace(raw, "");
+        if (query == "") return [];
+
+        bool hasInvalidNumber = invalidNumber.IsMatch(query);
+        var numbers = NumberToken.Matches(query);
+        if (hasInvalidNumber || numbers.Count > 1)
+            return [];
+
+        int? parsedPercent = null;
+        string textQuery = query;
+        if (numbers.Count == 1)
+        {
+            if (!int.TryParse(numbers[0].Groups[1].Value, out int n) || n < 0 || n > 100)
+                return [];
+            parsedPercent = n;
+            textQuery = Regex.Replace(NumberToken.Replace(query, " "), @"\s+", " ").Trim();
+            textQuery = trailingPreposition.Replace(textQuery, "").Trim();
+            textQuery = leadingVerbs.Replace(textQuery, "").Trim();
+            if (textQuery == "") return [];
+        }
+
+        var scored = new List<SearchHit>();
+        foreach (var spec in ActionCatalog.All)
+        {
+            if (parsedPercent != null && !spec.SupportsPercent)
+                continue;
+
+            double best = 0;
+            foreach (var alias in allAliases[spec.Id])
+            {
+                double s = ScoreAlias(alias, textQuery);
+                if (s > best) best = s;
+            }
+            if (best < 0.84)
+            {
+                double bag = ScoreAcrossAliasVocab(aliasVocab[spec.Id], textQuery);
+                if (bag > best) best = bag;
+            }
+            best *= multiplier;
+            if (best >= LexicalCutoff)
+                scored.Add(new SearchHit(spec.ToSuggestion(parsedPercent), best));
+        }
+
+        return scored
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
+            .Take(3)
+            .ToArray();
+    }
+
+    static double ScoreAlias(string alias, string query)
+    {
+        if (alias == query) return 1.00;
+        if (alias.StartsWith(query, StringComparison.Ordinal)) return 0.92;
+        if (query.Length >= 3 && alias.Contains(" " + query, StringComparison.Ordinal)) return 0.82;
+
+        // Multi-token fuzzy/prefix/subsequence match.
+        var qTokens = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var aTokens = alias.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (qTokens.Length >= 2 && aTokens.Length >= qTokens.Length)
+        {
+            double tokenSum = 0;
+            var used = new bool[aTokens.Length];
+            bool allMatched = true;
+            foreach (var qt in qTokens)
+            {
+                double bestTok = 0;
+                int bestIdx = -1;
+                for (int i = 0; i < aTokens.Length; i++)
+                {
+                    if (used[i]) continue;
+                    double ts = ScoreToken(aTokens[i], qt);
+                    if (ts > bestTok) { bestTok = ts; bestIdx = i; }
+                }
+                if (bestIdx < 0 || bestTok < 0.60) { allMatched = false; break; }
+                used[bestIdx] = true;
+                tokenSum += bestTok;
+            }
+            if (allMatched)
+                return Math.Min(0.86, (tokenSum / qTokens.Length) * 0.88);
+        }
+
+        // Single-phrase typo tolerance (Damerau-Levenshtein).
+        if (query.Length >= 4)
+        {
+            int maxDist = query.Length >= 7 ? 2 : 1;
+            int fullDist = DamerauLevenshtein(alias, query, maxDist);
+            if (fullDist <= maxDist)
+                return fullDist == 1 ? 0.76 : 0.64;
+
+            if (query.Length >= 5 && alias.Length > query.Length)
+            {
+                int prefLen = Math.Min(alias.Length, query.Length + 1);
+                int prefDist = DamerauLevenshtein(alias[..prefLen], query, 1);
+                if (prefDist <= 1) return 0.68;
+            }
+        }
+
+        return 0;
+    }
+
+    // Covers natural combinations across an action's aliases (e.g., "off audio" from "turn off sound" + "mute audio").
+    static double ScoreAcrossAliasVocab(string[] vocab, string query)
+    {
+        var qTokens = query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (qTokens.Length < 2 || vocab.Length < qTokens.Length) return 0;
+
+        double sum = 0;
+        var used = new bool[vocab.Length];
+        foreach (var qt in qTokens)
+        {
+            double bestTok = 0;
+            int bestIdx = -1;
+            for (int i = 0; i < vocab.Length; i++)
+            {
+                if (used[i]) continue;
+                double ts = ScoreToken(vocab[i], qt);
+                if (ts > bestTok) { bestTok = ts; bestIdx = i; }
+            }
+            if (bestIdx < 0 || bestTok < 0.72) return 0;
+            used[bestIdx] = true;
+            sum += bestTok;
+        }
+        return Math.Min(0.83, (sum / qTokens.Length) * 0.84);
+    }
+
+    static double ScoreToken(string aliasToken, string queryToken)
+    {
+        if (aliasToken == queryToken) return 1.0;
+        if (queryToken.Length >= 2 && aliasToken.StartsWith(queryToken, StringComparison.Ordinal)) return 0.90;
+        if (queryToken.Length >= 3 && aliasToken[0] == queryToken[0] && IsSubsequence(queryToken, aliasToken)
+            && queryToken.Length * 2 >= aliasToken.Length)
+            return 0.72;
+        if (queryToken.Length >= 4)
+        {
+            int maxDist = queryToken.Length >= 7 ? 2 : 1;
+            int d = DamerauLevenshtein(aliasToken, queryToken, maxDist);
+            if (d <= maxDist) return d == 1 ? 0.75 : 0.62;
+        }
+        return 0;
+    }
+
+    static bool IsSubsequence(string needle, string haystack)
+    {
+        int ni = 0;
+        for (int hi = 0; hi < haystack.Length && ni < needle.Length; hi++)
+            if (haystack[hi] == needle[ni]) ni++;
+        return ni == needle.Length;
+    }
+
+    static int DamerauLevenshtein(string a, string b, int limit)
+    {
+        int n = a.Length, m = b.Length;
+        if (Math.Abs(n - m) > limit) return limit + 1;
+        if (n == 0) return m;
+        if (m == 0) return n;
+
+        var d = new int[n + 1, m + 1];
+        for (int i = 0; i <= n; i++) d[i, 0] = i;
+        for (int j = 0; j <= m; j++) d[0, j] = j;
+
+        for (int i = 1; i <= n; i++)
+        {
+            int rowMin = limit + 1;
+            for (int j = 1; j <= m; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                int v = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + cost);
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                    v = Math.Min(v, d[i - 2, j - 2] + cost);
+                d[i, j] = v;
+                if (v < rowMin) rowMin = v;
+            }
+            if (rowMin > limit) return limit + 1;
+        }
+        return d[n, m];
+    }
+
+    static string Normalize(string input)
+    {
+        var lower = input.Trim().ToLowerInvariant();
+        if (charFold.Count > 0)
+        {
+            var chars = lower.ToCharArray();
+            bool changed = false;
+            for (int i = 0; i < chars.Length; i++)
+            {
+                if (charFold.TryGetValue(chars[i], out var mapped))
+                {
+                    chars[i] = mapped;
+                    changed = true;
+                }
+            }
+            if (changed) lower = new string(chars);
+        }
+        return Regex.Replace(lower, @"\s+", " ");
+    }
+
+    static string SwapLayout(string text, string overlayLayout)
+    {
+        var chars = text.ToCharArray();
+        bool changed = false;
+        for (int i = 0; i < chars.Length; i++)
+        {
+            int en = BaseKeyboardLayout.IndexOf(chars[i]);
+            if (en >= 0) { chars[i] = overlayLayout[en]; changed = true; continue; }
+            int ov = overlayLayout.IndexOf(chars[i]);
+            if (ov >= 0) { chars[i] = BaseKeyboardLayout[ov]; changed = true; }
+        }
+        return changed ? new string(chars) : text;
+    }
+}

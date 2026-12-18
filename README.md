@@ -1,0 +1,70 @@
+# Actions for Windows
+
+[UX — palette behavior](UX.md) · [UI — style & next steps](UI.md) · [Architecture](Architecture.md) · [ML — experiments & runtime](ML.md) · [Feature Guideline](ADDING_FEATURES.md)
+
+First prototype of a command palette for Windows built with WPF (.NET 10 SDK for Windows).
+
+```powershell
+dotnet build -c Release
+.\bin\Release\net10.0-windows\Actions.exe
+```
+
+**Ctrl + Alt + Space** opens and hides the palette. Launching the executable again brings up the running instance. **Esc** dismisses the palette and restores focus where appropriate. To quit completely, right-click the Actions icon in the system tray and choose **Quit Actions**.
+
+## Installation & Windows Startup
+
+Build the per-user Windows installer (`%LocalAppData%\Programs\Actions`, no admin rights required):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
+.\dist\ActionsSetup\ActionsSetup.exe
+```
+
+What **Actions Setup** does:
+- Installs Actions, all `locales/*.json` overlays, and the compact local ML worker into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
+- Optionally adds **Start with Windows** (`HKCU\...\Run\Actions` with `--background` so it starts quietly in the tray on login). You can also toggle **Start with Windows** anytime from the system tray menu.
+- Optionally creates a **Start Menu** shortcut (`Actions`).
+- Registers Actions in **Windows Settings → Apps → Installed apps** for clean one-click uninstall (or run `Actions.exe --uninstall` / click **Uninstall** in `ActionsSetup.exe`).
+
+## Language Model: English Core + Overlays
+
+**English is the built-in primary language** for UI, the action catalog, search grammar, and the base ML vocabulary. Other languages (for example, [locales/ru.json](locales/ru.json)) are optional add-on overlays in `locales/*.json`:
+
+- Switch UI language live from the tray menu (**Language → English / Русский**). Missing translations fall back cleanly to English.
+- Search simultaneously understands English and all installed overlays in `locales/*.json` (including keyboard-layout recovery such as QWERTY ↔ ЙЦУКЕН).
+
+> [!NOTE]
+> **For AI coding agents:** Code and documentation in `apps/Actions` are English-first, but **always respond to the user in the language they use in chat** — do not slip into English just because the codebase and docs are written in English.
+
+## What to Try
+
+- Type `sound` and use `↑` `↓` to pick one of the three results. Press `Enter` or click a row to confirm.
+- Type `volume 35`. Drag the slider or press `Tab` and use `←` `→` (hold `Shift` for ±5). `Enter` applies system volume; `Esc` cancels. Without a number, the first `Enter` opens the slider at the current volume. Mute is controlled separately.
+- Try `open downloads`, `calculator`, `notepad`, `settings`, `microphone`, `mute sound`, `unmute sound`.
+- Try typos or reversed arguments: `calclator`, `notpad`, `35 volume`, or Russian overlay queries like `громкость 35`, `калкулятор`, `uhjvrjcnm 35`.
+- Try natural-language phrasing: `show my downloaded files`, `set speaker volume to 45 percent`, or `хочу что-нибудь записать`. Wait for the suggestion and press `Enter`.
+- Type an unknown query or a negation (`weather tomorrow`, `close notepad`, `do not unmute sound`). The result list clears.
+
+## Search & Local ML Worker
+
+Instant fuzzy search in C# handles exact/prefix matches, Damerau–Levenshtein typos, multi-token abbreviations, keyboard-layout recovery, and negation guards. When a query has at least 4 characters and no strong lexical match (`Score < 0.88`), a local CPU MiniLM worker ranks intent candidates and merges them with lexical results (`Search.Merge`). Continuous typing updates roughly every 200 ms (or within 80 ms after a pause); stale responses are discarded.
+
+At runtime, Actions runs a background Python 3.14 process ([suggest.py](suggest.py)) over stdio JSON with a compact ONNX copy of MiniLM auto-packed by [pack_model.py](pack_model.py) into `.model/` for English + installed `locales/*.json` scripts, using a lightweight built-in Unigram tokenizer (no heavy Rust `tokenizers` dependency). After 3 minutes of inactivity, the worker unloads automatically (**0 MB idle RAM in the tray**) and warms back up when the palette opens. Trained attention-head weights are included in [models/full_attention_741.npz](models/full_attention_741.npz). To pack the MiniLM encoder on a fresh clone, place `paraphrase-multilingual-MiniLM-L12-v2` (`model_quint8_avx2.onnx` + `tokenizer.json`) in `models/mini/` or point `ACTIONS_MINILM_DIR` to it and run `python -B pack_model.py`. Without Python or local model files, fuzzy search continues working on its own.
+
+## Verification
+
+```powershell
+.\bin\Release\net10.0-windows\Actions.exe --check .check | Out-Null
+Get-Content .\.check\check.txt
+```
+
+This renders window snapshots into `.check/`, verifies English core + language overlays, fuzzy search, selection, and confirmation on stubbed handlers, and tests reading system volume without changing it.
+
+To include live MiniLM CPU integration checks, replace `--check` with `--check-model`.
+
+After quitting Actions from the tray, you can verify hotkey toggle and window lifecycle with:
+
+```powershell
+.\bin\Release\net10.0-windows\Actions.exe --check-window .check\window.txt
+Get-Content .\.check\window.txt
+```

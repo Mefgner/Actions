@@ -1,0 +1,13 @@
+bin/
+obj/
+.check/
+.dotnet/
+.model/
+.settings.json
+dist/
+Installer/bin/
+Installer/obj/
+Installer/payload.zip
+__pycache__/
+*.pyc
+models/mini/

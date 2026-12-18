@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Actions.ico</ApplicationIcon>
+    <!-- WPF initializes DPI awareness from the manifest before the WinForms tray icon exists. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <NuGetAudit>false</NuGetAudit>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Installer\**;dist\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="locales\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

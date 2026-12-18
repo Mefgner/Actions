@@ -1,0 +1,158 @@
+<Window x:Class="Actions.Palette" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Actions" Width="628" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
+        ShowInTaskbar="False" Topmost="True" AllowsTransparency="True" Background="Transparent"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="#20242F"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True"
+        PreviewKeyDown="KeyPressed" Deactivated="OnDeactivated">
+    <Window.Resources>
+        <Style x:Key="Keycap" TargetType="Border">
+            <Setter Property="Background" Value="#F9FAFC"/>
+            <Setter Property="BorderBrush" Value="#DBDFE6"/>
+            <Setter Property="BorderThickness" Value="1,1,1,1.5"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="MinWidth" Value="28"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="TextElement.Foreground" Value="#697183"/>
+            <Setter Property="TextElement.FontSize" Value="12"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Hit" Background="Transparent" CornerRadius="11">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hit" Property="Background" Value="#F6F7F9"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Hit" Property="Opacity" Value=".72"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="22,16,22,28">
+        <!-- Shadow lives on an empty sibling so WPF never rasterizes text inside DropShadowEffect. -->
+        <Border Background="#FEFEFF" CornerRadius="21" IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect Color="#14213C" BlurRadius="21" ShadowDepth="5" Direction="270" Opacity=".19"/>
+            </Border.Effect>
+        </Border>
+        <Border x:Name="Surface" Background="#FEFEFF" BorderBrush="#E0E2E9"
+                BorderThickness="1" CornerRadius="21" Padding="9"
+                RenderOptions.ClearTypeHint="Enabled">
+            <StackPanel>
+            <Grid Height="59" Margin="12,0,13,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Image Width="30" Height="30" Source="{StaticResource Mark}" Margin="0,0,14,0"/>
+                <TextBlock Grid.Column="1" x:Name="Hint" Text="What to do?" Margin="3,0" FontSize="21"
+                           VerticalAlignment="Center" Foreground="#89919F" IsHitTestVisible="False"/>
+                <TextBox Grid.Column="1" x:Name="Query" MaxLength="160" AutomationProperties.Name="Command"
+                         Background="Transparent" BorderThickness="0" Padding="1,0" FontSize="21"
+                         VerticalContentAlignment="Center" CaretBrush="#F35738" SelectionBrush="#FF986D"
+                         Foreground="#1F2330" TextChanged="QueryChanged">
+                    <TextBox.Template>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border Background="Transparent"><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/></Border>
+                        </ControlTemplate>
+                    </TextBox.Template>
+                </TextBox>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="ShortcutHint" Text="Open  Ctrl + Alt + Space" Foreground="#747E90"
+                               FontSize="12" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                    <Button x:Name="EscapeButton" Click="EscapeClick" ToolTip="Hide Actions">
+                        <Border Style="{StaticResource Keycap}"><TextBlock Text="Esc" VerticalAlignment="Center"/></Border>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <Border x:Name="Rule" Height="1" Background="#ECEEF2" Margin="11,6,11,8"/>
+            <ItemsControl x:Name="Results">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Click="RowClick" Height="54">
+                            <Border x:Name="Panel" CornerRadius="11" Height="54" Padding="13,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Image Source="{Binding Image}" Width="29" Height="29" Margin="0,0,13,0"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Item.Title}" VerticalAlignment="Center"
+                                               FontWeight="Medium" FontSize="16"/>
+                                    <TextBlock x:Name="Kind" Grid.Column="2" Text="{Binding Item.Kind}" Foreground="#727B8E"
+                                               FontSize="13" VerticalAlignment="Center"/>
+                                    <StackPanel x:Name="Action" Grid.Column="2" Orientation="Horizontal" Visibility="Collapsed">
+                                        <TextBlock Text="{Binding Item.Verb}" Foreground="#596276" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                                        <Border Style="{StaticResource Keycap}">
+                                            <Path Stroke="#596276" StrokeThickness="1.4" StrokeLineJoin="Round"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"
+                                                  HorizontalAlignment="Center" Data="M12,0 V6 H1 M5,2 L1,6 5,10"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Button>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Selected}" Value="True">
+                                <Setter TargetName="Panel" Property="Background" Value="#EEF1F7"/>
+                                <Setter TargetName="Kind" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="Action" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Grid x:Name="Editor" Margin="15,8,14,6" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="EditHint" Width="69" Text="Tab  ·  ← →" FontSize="13" Foreground="#687186" VerticalAlignment="Center"/>
+                <Slider Grid.Column="1" x:Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                        IsMoveToPointEnabled="True" Focusable="False" Margin="16,0,12,0" Height="32"
+                        AutomationProperties.Name="Volume" ValueChanged="VolumeChanged" PreviewMouseLeftButtonDown="StartAdjusting">
+                    <Slider.Template>
+                        <ControlTemplate TargetType="Slider">
+                            <Grid Background="Transparent">
+                                <Border Background="#E6E9F0" Height="5" CornerRadius="3"/>
+                                <Track x:Name="PART_Track">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Focusable="False">
+                                            <RepeatButton.Template>
+                                                <ControlTemplate TargetType="RepeatButton">
+                                                    <Border Height="5" Background="#8163EE" CornerRadius="3,0,0,3" Margin="0,0,-9,0"/>
+                                                </ControlTemplate>
+                                            </RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb Cursor="Hand">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Ellipse Width="18" Height="18" Stroke="#7859E2" StrokeThickness="4" Fill="White"/>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Slider.Template>
+                </Slider>
+                <TextBlock x:Name="Level" Grid.Column="2" Width="54" TextAlignment="Right" FontWeight="SemiBold"
+                           Foreground="#6744D4" VerticalAlignment="Center"/>
+            </Grid>
+            <TextBlock x:Name="Error" Visibility="Collapsed" Foreground="#B23F2B" Margin="14,8" FontSize="13"/>
+        </StackPanel>
+        </Border>
+    </Grid>
+</Window>
