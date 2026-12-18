@@ -33,8 +33,8 @@ internal static class Checks
             Check(Search.Find("no audio").First().Id == Command.Mute, "en no audio");
             Check(Search.Find("off audio").First().Id == Command.Mute, "en cross-alias off audio");
             Check(Search.Find("without audio").First().Id == Command.Mute, "en cross-alias without audio");
-            Check(Search.Find("louder").First().Id == Command.VolumeUp, "en volume up");
-            Check(Search.Find("decrease volume by 20").First() is { Id: Command.VolumeDown, DeltaStep: 20 }, "en volume down delta");
+            Check(Search.Find("louder").First() is { Id: Command.Volume, Delta: 10 }, "en volume up");
+            Check(Search.Find("decrease volume by 20").First() is { Id: Command.Volume, Delta: -20 }, "en volume down delta");
             Check(Search.Find("open downloads").First().Id == Command.Downloads, "en downloads");
             Check(Search.Find("SET VOLUME TO 0%").Single().Percent == 0, "en zero");
             Check(Search.Find("volume 100").Single().Percent == 100, "en maximum");
@@ -64,8 +64,8 @@ internal static class Checks
             Check(Search.Find("uhjvrjcnm 35").Single().Percent == 35, "overlay layout swap volume");
             Check(Search.Find("rfkmrekznjh").First().Id == Command.Calculator, "overlay layout swap app");
             Check(Search.Find("настр звк").First().Id == Command.Sound, "overlay multi-token prefix");
-            Check(Search.Find("добавить громкости").First().Id == Command.VolumeUp, "overlay volume up");
-            Check(Search.Find("убавь громкость на 15").First() is { Id: Command.VolumeDown, DeltaStep: 15 }, "overlay volume down delta");
+            Check(Search.Find("добавить громкости").First() is { Id: Command.Volume, Delta: 10 }, "overlay volume up");
+            Check(Search.Find("убавь громкость на 15").First() is { Id: Command.Volume, Delta: -15 }, "overlay volume down delta");
             Check(Search.Find("закрой блокнот").Length == 0, "overlay blocking verb");
             Check(Search.Find("не включай звук").Length == 0, "overlay blocking negation");
 
@@ -209,9 +209,9 @@ internal static class Checks
         Check(PredictTop("without sound")?.Id == Command.Mute, "en semantic without sound");
         Check(PredictTop("no audio")?.Id == Command.Mute, "en semantic no audio");
         Check(PredictTop("тишина")?.Id == Command.Mute, "multilingual semantic silence");
-        Check(PredictTop("добавить громкости")?.Id == Command.VolumeUp, "ru semantic increase volume");
-        Check(PredictTop("убавь громкость")?.Id == Command.VolumeDown, "ru semantic decrease volume");
-        Check(PredictTop("decrease volume by 20") is { Id: Command.VolumeDown, DeltaStep: 20 }, "en semantic decrease volume delta");
+        Check(PredictTop("добавить громкости") is { Id: Command.Volume, Delta: 10 }, "ru semantic increase volume");
+        Check(PredictTop("убавь громкость") is { Id: Command.Volume, Delta: -10 }, "ru semantic decrease volume");
+        Check(PredictTop("decrease volume by 20") is { Id: Command.Volume, Delta: -20 }, "en semantic decrease volume delta");
         Check(PredictTop("set speaker volume to 45 percent")?.Percent == 45, "en semantic volume");
         Check(PredictTop("do not unmute sound") == null, "en reject negation");
         Check(PredictTop("weather forecast tomorrow") == null, "en reject weather");

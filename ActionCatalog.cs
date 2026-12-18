@@ -8,8 +8,6 @@ internal enum Command
 {
     Downloads,
     Volume,
-    VolumeUp,
-    VolumeDown,
     Calculator,
     Notepad,
     Settings,
@@ -32,24 +30,29 @@ internal sealed record ActionSpec(
     string[] Aliases,
     Action<Suggestion> Run,
     string? ModelCommand = null,
+    string? ModelIncreaseCommand = null,
+    string? ModelDecreaseCommand = null,
+    string[]? IncreaseAliases = null,
+    string[]? DecreaseAliases = null,
+    int DefaultStep = 10,
     bool RestoreFocus = false,
     bool SupportsPercent = false,
-    int DefaultDelta = 0,
     string? ParameterVerb = null,
     bool ShowOnHome = false)
 {
-    public Suggestion ToSuggestion(int? percent = null, int? deltaStep = null) =>
-        new(this, percent, deltaStep);
+    public Suggestion ToSuggestion(int? percent = null, int? delta = null) =>
+        new(this, percent, delta);
 }
 
-internal sealed record Suggestion(ActionSpec Spec, int? Percent = null, int? DeltaStep = null)
+internal sealed record Suggestion(ActionSpec Spec, int? Percent = null, int? Delta = null)
 {
     public Command Id => Spec.Id;
     public string Icon => Spec.Icon;
     public bool RestoreFocus => Spec.RestoreFocus;
     public bool SupportsPercent => Spec.SupportsPercent;
-    public int DefaultDelta => Spec.DefaultDelta;
-    public bool IsRelativePercent => Spec.DefaultDelta != 0;
+    public bool IsRelativePercent => Delta != null;
+    public int? DeltaStep => Delta is int d ? Math.Abs(d) : null;
+    public int ResolveRelativePercent(int currentVolume) => Math.Clamp(currentVolume + (Delta ?? 0), 0, 100);
 
     public string Title => Localization.GetActiveActionLocale(Spec.Id)?.Title ?? Spec.Title;
     public string Kind => Localization.GetActiveActionLocale(Spec.Id)?.Kind ?? Spec.Kind;
@@ -58,7 +61,7 @@ internal sealed record Suggestion(ActionSpec Spec, int? Percent = null, int? Del
         get
         {
             var loc = Localization.GetActiveActionLocale(Spec.Id);
-            if (Percent != null || IsRelativePercent)
+            if (Percent != null || Delta != null)
                 return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
             return loc?.DefaultVerb ?? Spec.DefaultVerb;
         }
@@ -87,40 +90,16 @@ internal static class ActionCatalog
             DefaultVerb: "Adjust",
             Icon: "Speaker",
             Aliases: ["volume", "sound", "audio", "speakers", "volume to"],
+            IncreaseAliases: ["volume up", "louder", "turn up volume", "turn up sound", "increase volume", "increase audio", "raise volume", "boost volume", "sound up", "more volume", "more sound"],
+            DecreaseAliases: ["volume down", "quieter", "softer", "turn down volume", "turn down sound", "decrease volume", "decrease audio", "lower volume", "reduce volume", "sound down", "less volume", "less sound"],
             Run: item => WindowsActions.SetVolume(item.Percent!.Value),
             ModelCommand: "SET_AUDIO",
+            ModelIncreaseCommand: "INCREASE_AUDIO",
+            ModelDecreaseCommand: "DECREASE_AUDIO",
             RestoreFocus: true,
             SupportsPercent: true,
             ParameterVerb: "Apply",
             ShowOnHome: true),
-
-        new(
-            Id: Command.VolumeUp,
-            Title: "Volume Up",
-            Kind: "Audio",
-            DefaultVerb: "Apply",
-            Icon: "Speaker",
-            Aliases: ["volume up", "louder", "turn up volume", "turn up sound", "increase volume", "increase audio", "raise volume", "boost volume", "sound up", "more volume", "more sound"],
-            Run: item => WindowsActions.SetVolume(item.Percent!.Value),
-            ModelCommand: "INCREASE_AUDIO",
-            RestoreFocus: true,
-            SupportsPercent: true,
-            DefaultDelta: 10,
-            ParameterVerb: "Apply"),
-
-        new(
-            Id: Command.VolumeDown,
-            Title: "Volume Down",
-            Kind: "Audio",
-            DefaultVerb: "Apply",
-            Icon: "Speaker",
-            Aliases: ["volume down", "quieter", "softer", "turn down volume", "turn down sound", "decrease volume", "decrease audio", "lower volume", "reduce volume", "sound down", "less volume", "less sound"],
-            Run: item => WindowsActions.SetVolume(item.Percent!.Value),
-            ModelCommand: "DECREASE_AUDIO",
-            RestoreFocus: true,
-            SupportsPercent: true,
-            DefaultDelta: -10,
-            ParameterVerb: "Apply"),
 
         new(
             Id: Command.Calculator,
@@ -196,10 +175,21 @@ internal static class ActionCatalog
 
     public static Suggestion[] Home => All.Where(x => x.ShowOnHome).Take(3).Select(x => x.ToSuggestion()).ToArray();
 
-    static readonly Dictionary<string, ActionSpec> ByModelCommand = All
-        .Where(x => x.ModelCommand != null)
-        .ToDictionary(x => x.ModelCommand!, StringComparer.Ordinal);
+    // Maps model command name -> (ActionSpec, deltaSign: 0 for direct/set, +1 for increase, -1 for decrease).
+    static readonly Dictionary<string, (ActionSpec Spec, int DeltaSign)> ByModelCommand = BuildModelIndex();
 
-    public static ActionSpec? FindByModelCommand(string? name) =>
-        name != null && ByModelCommand.TryGetValue(name, out var spec) ? spec : null;
+    static Dictionary<string, (ActionSpec Spec, int DeltaSign)> BuildModelIndex()
+    {
+        var map = new Dictionary<string, (ActionSpec, int)>(StringComparer.Ordinal);
+        foreach (var spec in All)
+        {
+            if (spec.ModelCommand != null) map[spec.ModelCommand] = (spec, 0);
+            if (spec.ModelIncreaseCommand != null) map[spec.ModelIncreaseCommand] = (spec, +1);
+            if (spec.ModelDecreaseCommand != null) map[spec.ModelDecreaseCommand] = (spec, -1);
+        }
+        return map;
+    }
+
+    public static (ActionSpec Spec, int DeltaSign)? FindByModelCommand(string? name) =>
+        name != null && ByModelCommand.TryGetValue(name, out var entry) ? entry : null;
 }

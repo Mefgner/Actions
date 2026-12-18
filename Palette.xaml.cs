@@ -194,9 +194,7 @@ public partial class Palette : Window
             {
                 try
                 {
-                    int step = current.DeltaStep ?? Math.Abs(current.DefaultDelta);
-                    int target = Math.Clamp(ReadVolume() + Math.Sign(current.DefaultDelta) * step, 0, 100);
-                    current = current with { Percent = target };
+                    current = current with { Percent = current.ResolveRelativePercent(ReadVolume()) };
                     items[selected] = current;
                 }
                 catch (Exception)

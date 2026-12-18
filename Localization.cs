@@ -30,7 +30,9 @@ internal sealed record ActionLocale(
     string? Kind = null,
     string? DefaultVerb = null,
     string? ParameterVerb = null,
-    string[]? Aliases = null);
+    string[]? Aliases = null,
+    string[]? IncreaseAliases = null,
+    string[]? DecreaseAliases = null);
 
 internal sealed record SearchLocale(
     Dictionary<string, string>? CharFold = null,
@@ -195,14 +197,27 @@ internal static class Localization
         return actions.TryGetValue(id.ToString(), out var loc) ? loc : null;
     }
 
-    public static string[] GetAllAliases(ActionSpec spec)
+    public static string[] GetAllAliases(ActionSpec spec) =>
+        CollectAliases(spec.Id, spec.Aliases, loc => loc.Aliases);
+
+    public static string[] GetIncreaseAliases(ActionSpec spec) =>
+        CollectAliases(spec.Id, spec.IncreaseAliases, loc => loc.IncreaseAliases);
+
+    public static string[] GetDecreaseAliases(ActionSpec spec) =>
+        CollectAliases(spec.Id, spec.DecreaseAliases, loc => loc.DecreaseAliases);
+
+    static string[] CollectAliases(Command id, string[]? coreAliases, Func<ActionLocale, string[]?> selector)
     {
-        var result = new List<string>(spec.Aliases);
-        string key = spec.Id.ToString();
+        var result = new List<string>();
+        if (coreAliases != null) result.AddRange(coreAliases);
+        string key = id.ToString();
         foreach (var pack in overlays)
         {
-            if (pack.Actions != null && pack.Actions.TryGetValue(key, out var loc) && loc.Aliases != null)
-                result.AddRange(loc.Aliases);
+            if (pack.Actions != null && pack.Actions.TryGetValue(key, out var loc))
+            {
+                var extra = selector(loc);
+                if (extra != null) result.AddRange(extra);
+            }
         }
         return result.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }

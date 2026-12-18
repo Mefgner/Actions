@@ -34,6 +34,10 @@ internal static class Search
     static string[] overlayLayouts = [];
     static Dictionary<Command, string[]> allAliases = [];
     static Dictionary<Command, string[]> aliasVocab = [];
+    static Dictionary<Command, string[]> increaseAliases = [];
+    static Dictionary<Command, string[]> increaseVocab = [];
+    static Dictionary<Command, string[]> decreaseAliases = [];
+    static Dictionary<Command, string[]> decreaseVocab = [];
 
     static Search()
     {
@@ -88,25 +92,35 @@ internal static class Search
         invalidNumber = new Regex($@"(?:[-−]\s*\d|(?:{JoinEscaped(invalidWords)})\s+\d)", RegexOptions.Compiled);
         trailingPreposition = new Regex($@"(?:\s+(?:{JoinEscaped(prepositions)}))+$", RegexOptions.Compiled);
 
+        static string[] BuildVocab(string[] aliases) =>
+            aliases.SelectMany(a => a.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Distinct(StringComparer.Ordinal).ToArray();
+
         allAliases = ActionCatalog.All.ToDictionary(
             spec => spec.Id,
             spec => Localization.GetAllAliases(spec).Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
-        aliasVocab = allAliases.ToDictionary(
-            kv => kv.Key,
-            kv => kv.Value
-                .SelectMany(a => a.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray());
+        aliasVocab = allAliases.ToDictionary(kv => kv.Key, kv => BuildVocab(kv.Value));
+
+        increaseAliases = ActionCatalog.All.ToDictionary(
+            spec => spec.Id,
+            spec => Localization.GetIncreaseAliases(spec).Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
+        increaseVocab = increaseAliases.ToDictionary(kv => kv.Key, kv => BuildVocab(kv.Value));
+
+        decreaseAliases = ActionCatalog.All.ToDictionary(
+            spec => spec.Id,
+            spec => Localization.GetDecreaseAliases(spec).Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
+        decreaseVocab = decreaseAliases.ToDictionary(kv => kv.Key, kv => BuildVocab(kv.Value));
     }
 
     public static Suggestion? FromModel(string name, int? percent)
     {
-        var spec = ActionCatalog.FindByModelCommand(name);
-        if (spec == null) return null;
-        if (spec.DefaultDelta != 0)
+        var found = ActionCatalog.FindByModelCommand(name);
+        if (found == null) return null;
+        var (spec, sign) = found.Value;
+        if (sign != 0)
         {
             if (percent != null && percent is not (>= 1 and <= 100)) return null;
-            return spec.ToSuggestion(deltaStep: percent);
+            return spec.ToSuggestion(delta: sign * (percent ?? spec.DefaultStep));
         }
         if (spec.SupportsPercent)
         {
@@ -175,7 +189,7 @@ internal static class Search
             {
                 if (pred.Confidence < HybridModelThreshold) continue;
                 var mergedItem = (existing.Item.Percent == null && suggestion.Percent != null)
-                    || (existing.Item.DeltaStep == null && suggestion.DeltaStep != null)
+                    || (existing.Item.Delta == null && suggestion.Delta != null)
                     ? suggestion
                     : existing.Item;
                 double boosted = Math.Min(1.05, Math.Max(existing.Score, pred.Confidence) + 0.12);
@@ -217,41 +231,49 @@ internal static class Search
             if (textQuery == "") return [];
         }
 
-        var scored = new List<SearchHit>();
-        foreach (var spec in ActionCatalog.All)
+        static double ScoreGroup(string[] aliases, string[] vocab, string textQuery)
         {
-            if (parsedPercent != null && !spec.SupportsPercent)
-                continue;
-            if (parsedPercent == 0 && spec.DefaultDelta != 0)
-                continue;
-
             double best = 0;
-            foreach (var alias in allAliases[spec.Id])
+            foreach (var alias in aliases)
             {
                 double s = ScoreAlias(alias, textQuery);
                 if (s > best) best = s;
             }
             if (best < 0.84)
             {
-                double bag = ScoreAcrossAliasVocab(aliasVocab[spec.Id], textQuery);
+                double bag = ScoreAcrossAliasVocab(vocab, textQuery);
                 if (bag > best) best = bag;
             }
-            best *= multiplier;
-            if (best >= LexicalCutoff)
-            {
-                var suggestion = spec.DefaultDelta != 0
-                    ? spec.ToSuggestion(deltaStep: parsedPercent)
-                    : spec.ToSuggestion(parsedPercent);
-                scored.Add(new SearchHit(suggestion, best));
-            }
+            return best;
         }
 
-        // For an explicit absolute level like "volume 35" or "громкость 35", don't clutter with prefix hits like VolumeUp/Down.
-        if (parsedPercent != null)
+        var scored = new List<SearchHit>();
+        foreach (var spec in ActionCatalog.All)
         {
-            var exactAbsolute = scored.FirstOrDefault(x => !x.Item.IsRelativePercent && x.Score >= 0.95 * multiplier);
-            if (exactAbsolute != null)
-                return [exactAbsolute];
+            if (parsedPercent != null && !spec.SupportsPercent)
+                continue;
+
+            double directScore = ScoreGroup(allAliases[spec.Id], aliasVocab[spec.Id], textQuery);
+            double incScore = parsedPercent == 0 ? 0 : ScoreGroup(increaseAliases[spec.Id], increaseVocab[spec.Id], textQuery);
+            double decScore = parsedPercent == 0 ? 0 : ScoreGroup(decreaseAliases[spec.Id], decreaseVocab[spec.Id], textQuery);
+
+            // Pick the single best interpretation for this action (absolute vs relative up/down).
+            double best = directScore;
+            Suggestion candidate = spec.ToSuggestion(parsedPercent);
+            if (incScore > best)
+            {
+                best = incScore;
+                candidate = spec.ToSuggestion(delta: +(parsedPercent ?? spec.DefaultStep));
+            }
+            if (decScore > best)
+            {
+                best = decScore;
+                candidate = spec.ToSuggestion(delta: -(parsedPercent ?? spec.DefaultStep));
+            }
+
+            best *= multiplier;
+            if (best >= LexicalCutoff)
+                scored.Add(new SearchHit(candidate, best));
         }
 
         return scored
