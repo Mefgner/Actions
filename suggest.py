@@ -46,6 +46,8 @@ SUPPORTED = {
     "OPEN_SETTINGS",
     "OPEN_DOWNLOADS",
     "SET_AUDIO",
+    "INCREASE_AUDIO",
+    "DECREASE_AUDIO",
     "MUTE_AUDIO",
     "UNMUTE_AUDIO",
 }
@@ -180,12 +182,12 @@ def parse_percent(cmd: str, text: str) -> tuple[bool, int | None]:
     op = cmd.split("_", 1)[0]
     if not numbers:
         return (False, None) if op == "SET" else (True, None)
-    if op != "SET" or len(numbers) != 1 or INVALID_NUM.search(text):
+    if op not in ("SET", "INCREASE", "DECREASE") or len(numbers) != 1 or INVALID_NUM.search(text):
         return False, None
     n = int(numbers[0])
-    if not (0 <= n <= 100):
-        return False, None
-    return True, n
+    if op == "SET":
+        return (True, n) if 0 <= n <= 100 else (False, None)
+    return (True, n) if 1 <= n <= 100 else (False, None)
 
 
 packs = pack_model.load_locale_packs()
@@ -207,6 +209,8 @@ gc.collect()
 # English-core semantic prototypes for zero-shot / elliptical phrases (e.g. "no audio", "without sound", "тишина").
 # MiniLM maps 50+ languages into the same vector space, so English prototypes generalize across languages.
 SEMANTIC_PROTOTYPES: dict[str, tuple[str, ...]] = {
+    "INCREASE_AUDIO": ("turn up volume", "increase volume", "make it louder", "raise sound level", "more volume"),
+    "DECREASE_AUDIO": ("turn down volume", "decrease volume", "make it quieter", "lower sound level", "less volume"),
     "MUTE_AUDIO": ("mute audio", "turn off sound", "no audio", "no sound", "without sound", "silence computer", "quiet"),
     "UNMUTE_AUDIO": ("unmute audio", "turn on sound", "restore sound", "enable audio"),
     "OPEN_DOWNLOADS": ("open downloads folder", "show downloaded files", "check what I downloaded"),

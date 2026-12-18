@@ -187,11 +187,29 @@ public partial class Palette : Window
         Results.ItemsSource = items.Select((item, index) =>
             new Row(item, (ImageSource)FindResource(item.Icon), index == selected)).ToArray();
         Editor.Visibility = Visibility.Collapsed;
-        if (items.Length > 0 && items[selected].Percent is int level)
+        if (items.Length > 0)
         {
-            Volume.Value = level;
-            Level.Text = $"{level} %";
-            Editor.Visibility = Visibility.Visible;
+            var current = items[selected];
+            if (current.IsRelativePercent && current.Percent == null)
+            {
+                try
+                {
+                    int step = current.DeltaStep ?? Math.Abs(current.DefaultDelta);
+                    int target = Math.Clamp(ReadVolume() + Math.Sign(current.DefaultDelta) * step, 0, 100);
+                    current = current with { Percent = target };
+                    items[selected] = current;
+                }
+                catch (Exception)
+                {
+                    ShowError(Localization.Ui.ErrorReadVolume);
+                }
+            }
+            if (current.Percent is int level)
+            {
+                Volume.Value = level;
+                Level.Text = $"{level} %";
+                Editor.Visibility = Visibility.Visible;
+            }
         }
     }
 
@@ -201,6 +219,7 @@ public partial class Palette : Window
         Level.Text = $"{percent} %";
         if (!Adjusting || Editor.Visibility != Visibility.Visible) return;
         items[selected] = items[selected] with { Percent = percent };
+        if (items[selected].IsRelativePercent) return;
         syncingQuery = true;
         try
         {

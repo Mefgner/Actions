@@ -8,6 +8,8 @@ internal enum Command
 {
     Downloads,
     Volume,
+    VolumeUp,
+    VolumeDown,
     Calculator,
     Notepad,
     Settings,
@@ -32,18 +34,22 @@ internal sealed record ActionSpec(
     string? ModelCommand = null,
     bool RestoreFocus = false,
     bool SupportsPercent = false,
+    int DefaultDelta = 0,
     string? ParameterVerb = null,
     bool ShowOnHome = false)
 {
-    public Suggestion ToSuggestion(int? percent = null) => new(this, percent);
+    public Suggestion ToSuggestion(int? percent = null, int? deltaStep = null) =>
+        new(this, percent, deltaStep);
 }
 
-internal sealed record Suggestion(ActionSpec Spec, int? Percent = null)
+internal sealed record Suggestion(ActionSpec Spec, int? Percent = null, int? DeltaStep = null)
 {
     public Command Id => Spec.Id;
     public string Icon => Spec.Icon;
     public bool RestoreFocus => Spec.RestoreFocus;
     public bool SupportsPercent => Spec.SupportsPercent;
+    public int DefaultDelta => Spec.DefaultDelta;
+    public bool IsRelativePercent => Spec.DefaultDelta != 0;
 
     public string Title => Localization.GetActiveActionLocale(Spec.Id)?.Title ?? Spec.Title;
     public string Kind => Localization.GetActiveActionLocale(Spec.Id)?.Kind ?? Spec.Kind;
@@ -52,7 +58,7 @@ internal sealed record Suggestion(ActionSpec Spec, int? Percent = null)
         get
         {
             var loc = Localization.GetActiveActionLocale(Spec.Id);
-            if (Percent != null)
+            if (Percent != null || IsRelativePercent)
                 return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
             return loc?.DefaultVerb ?? Spec.DefaultVerb;
         }
@@ -87,6 +93,34 @@ internal static class ActionCatalog
             SupportsPercent: true,
             ParameterVerb: "Apply",
             ShowOnHome: true),
+
+        new(
+            Id: Command.VolumeUp,
+            Title: "Volume Up",
+            Kind: "Audio",
+            DefaultVerb: "Apply",
+            Icon: "Speaker",
+            Aliases: ["volume up", "louder", "turn up volume", "turn up sound", "increase volume", "increase audio", "raise volume", "boost volume", "sound up", "more volume", "more sound"],
+            Run: item => WindowsActions.SetVolume(item.Percent!.Value),
+            ModelCommand: "INCREASE_AUDIO",
+            RestoreFocus: true,
+            SupportsPercent: true,
+            DefaultDelta: 10,
+            ParameterVerb: "Apply"),
+
+        new(
+            Id: Command.VolumeDown,
+            Title: "Volume Down",
+            Kind: "Audio",
+            DefaultVerb: "Apply",
+            Icon: "Speaker",
+            Aliases: ["volume down", "quieter", "softer", "turn down volume", "turn down sound", "decrease volume", "decrease audio", "lower volume", "reduce volume", "sound down", "less volume", "less sound"],
+            Run: item => WindowsActions.SetVolume(item.Percent!.Value),
+            ModelCommand: "DECREASE_AUDIO",
+            RestoreFocus: true,
+            SupportsPercent: true,
+            DefaultDelta: -10,
+            ParameterVerb: "Apply"),
 
         new(
             Id: Command.Calculator,

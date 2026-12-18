@@ -19,7 +19,7 @@ internal static class Search
     static readonly string[] CoreLeadingVerbs = ["open", "launch", "show", "start", "set", "folder"];
     static readonly string[] CoreBlockingWords = ["not", "never", "cancel", "don't", "don’t", "close", "quit", "exit", "delete", "minimize"];
     static readonly string[] CoreInvalidNumberWords = ["minus"];
-    static readonly string[] CoreTrailingPrepositions = ["to", "at"];
+    static readonly string[] CoreTrailingPrepositions = ["to", "at", "by"];
     const string BaseKeyboardLayout = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
 
     static readonly Regex NumberToken = new(
@@ -103,6 +103,11 @@ internal static class Search
     {
         var spec = ActionCatalog.FindByModelCommand(name);
         if (spec == null) return null;
+        if (spec.DefaultDelta != 0)
+        {
+            if (percent != null && percent is not (>= 1 and <= 100)) return null;
+            return spec.ToSuggestion(deltaStep: percent);
+        }
         if (spec.SupportsPercent)
         {
             if (percent is not (>= 0 and <= 100)) return null;
@@ -169,7 +174,8 @@ internal static class Search
             if (combined.TryGetValue(suggestion.Id, out var existing))
             {
                 if (pred.Confidence < HybridModelThreshold) continue;
-                var mergedItem = existing.Item.Percent == null && suggestion.Percent != null
+                var mergedItem = (existing.Item.Percent == null && suggestion.Percent != null)
+                    || (existing.Item.DeltaStep == null && suggestion.DeltaStep != null)
                     ? suggestion
                     : existing.Item;
                 double boosted = Math.Min(1.05, Math.Max(existing.Score, pred.Confidence) + 0.12);
@@ -216,6 +222,8 @@ internal static class Search
         {
             if (parsedPercent != null && !spec.SupportsPercent)
                 continue;
+            if (parsedPercent == 0 && spec.DefaultDelta != 0)
+                continue;
 
             double best = 0;
             foreach (var alias in allAliases[spec.Id])
@@ -230,7 +238,20 @@ internal static class Search
             }
             best *= multiplier;
             if (best >= LexicalCutoff)
-                scored.Add(new SearchHit(spec.ToSuggestion(parsedPercent), best));
+            {
+                var suggestion = spec.DefaultDelta != 0
+                    ? spec.ToSuggestion(deltaStep: parsedPercent)
+                    : spec.ToSuggestion(parsedPercent);
+                scored.Add(new SearchHit(suggestion, best));
+            }
+        }
+
+        // For an explicit absolute level like "volume 35" or "громкость 35", don't clutter with prefix hits like VolumeUp/Down.
+        if (parsedPercent != null)
+        {
+            var exactAbsolute = scored.FirstOrDefault(x => !x.Item.IsRelativePercent && x.Score >= 0.95 * multiplier);
+            if (exactAbsolute != null)
+                return [exactAbsolute];
         }
 
         return scored
