@@ -25,6 +25,7 @@ public partial class App : Application
     ShortcutPreset activeShortcut = ShortcutPresets.Default;
     HwndSourceHook? shortcutHook;
     LocalModel? model;
+    LocalWhisper? whisper;
     Palette? palette;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -78,7 +79,16 @@ public partial class App : Application
         quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitSignalName);
 
         model = new LocalModel();
-        palette = new Palette { Predict = model.Predict, OnPresent = model.WarmUp };
+        whisper = new LocalWhisper();
+        palette = new Palette
+        {
+            Predict = model.Predict,
+            OnPresent = model.WarmUp,
+            Transcribe = whisper.TranscribeAsync,
+            WarmUpVoice = whisper.WarmUp,
+            IsAutoListenEnabled = Localization.LoadAutoListen,
+            VoiceAvailable = whisper.IsAvailable
+        };
         MainWindow = palette;
         palette.Closed += (_, _) => Shutdown();
         handle = new WindowInteropHelper(palette).EnsureHandle();
@@ -214,6 +224,41 @@ public partial class App : Application
         };
         menu.Items.Add(startupItem);
 
+        if (whisper is { IsAvailable: true })
+        {
+            var autoListenItem = new Forms.ToolStripMenuItem(ui.TrayAutoListen)
+            {
+                Checked = Localization.LoadAutoListen()
+            };
+            autoListenItem.Click += (_, _) =>
+            {
+                bool next = !Localization.LoadAutoListen();
+                Localization.SaveAutoListen(next);
+                autoListenItem.Checked = next;
+            };
+            menu.Items.Add(autoListenItem);
+
+            if (whisper.AvailableModels.Count > 1)
+            {
+                var voiceMenu = new Forms.ToolStripMenuItem(ui.TrayVoiceModel);
+                foreach (var vm in whisper.AvailableModels)
+                {
+                    var vmItem = new Forms.ToolStripMenuItem(vm.Label)
+                    {
+                        Checked = whisper.ActiveModel?.Id.Equals(vm.Id, StringComparison.OrdinalIgnoreCase) == true
+                    };
+                    var modelId = vm.Id;
+                    vmItem.Click += (_, _) =>
+                    {
+                        whisper.SetModel(modelId);
+                        RebuildTray();
+                    };
+                    voiceMenu.DropDownItems.Add(vmItem);
+                }
+                menu.Items.Add(voiceMenu);
+            }
+        }
+
         var shortcutMenu = new Forms.ToolStripMenuItem(ui.TrayShortcut);
         foreach (var preset in ShortcutPresets.All)
         {
@@ -257,6 +302,7 @@ public partial class App : Application
     {
         Localization.LanguageChanged -= RebuildTray;
         if (registered) UnregisterHotKey(handle, Shortcut);
+        whisper?.Dispose();
         model?.Dispose();
         subscription?.Unregister(null);
         quitSubscription?.Unregister(null);

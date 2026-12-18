@@ -89,10 +89,23 @@
                 </StackPanel>
             </Grid>
 
-            <Border Background="#F7F8FB" BorderBrush="#E8EBF2" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,16">
+            <Border Background="#F7F8FB" BorderBrush="#E8EBF2" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,14">
                 <StackPanel>
                     <TextBlock Text="Install folder (per-user, no admin required)" FontSize="12" Foreground="#6C768A"/>
                     <TextBlock x:Name="InstallPathText" FontFamily="Consolas, Segoe UI" FontSize="12.5" Foreground="#262C3B" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <Border Background="#F7F8FB" BorderBrush="#E8EBF2" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Voice input (offline Whisper, 99 languages · 0 MB RAM in tray)" FontSize="12" Foreground="#6C768A" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="VoiceModelBox" SelectedIndex="0" Padding="8,6" SelectionChanged="VoiceModelChanged">
+                        <ComboBoxItem Tag="Tiny" Content="Tiny (~32 MB, offline) — Default, lowest RAM"/>
+                        <ComboBoxItem Tag="Base" Content="Base (~60 MB, downloads during setup) — Better Russian &amp; multilingual"/>
+                        <ComboBoxItem Tag="Small" Content="Small (~190 MB, downloads during setup) — Highest accuracy"/>
+                        <ComboBoxItem Tag="None" Content="Do not install voice input (0 MB, keyboard only)"/>
+                    </ComboBox>
+                    <CheckBox x:Name="AutoListenBox" Content="Auto-listen when Actions opens (cancels immediately on typing)" IsChecked="True" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>
 

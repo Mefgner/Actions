@@ -22,6 +22,7 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 | `Palette.xaml` | Window layout (English defaults), typography, shadow, slider | Only for visual/layout changes |
 | `Palette.xaml.cs` | Keyboard handling, focus restore, debounce, parameter editor | Only for new interaction mechanics |
 | `LocalModel.cs` | Python worker lifecycle, warm-up, 3-min idle unload | Rarely — protocol or timeout changes |
+| `VoiceCapture.cs` + `LocalWhisper.cs` | Optional offline Whisper voice input (WinMM capture + `whisper-server.exe` with idle unload) | Only when changing voice UX or ASR runtime |
 | `StartupManager.cs` | Per-user Windows Startup (`HKCU\...\Run`) and self-uninstall helpers | Rarely |
 | `Installer/` + `build-installer.ps1` | Native WPF `ActionsSetup` installer packaging into `dist\ActionsSetup\` | Only when changing install payload or setup UI |
 | `suggest.py` | Lightweight CPU MiniLM worker (reads `locales/*.json` automatically) | Enabling a newly supported trained ML command |

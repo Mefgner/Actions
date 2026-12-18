@@ -4,7 +4,8 @@ Builds Actions (Release) and packages a standalone Windows per-user installer in
 #>
 [CmdletBinding()]
 param(
-    [switch]$SkipModel
+    [switch]$SkipModel,
+    [switch]$SkipVoice
 )
 
 $ErrorActionPreference = 'Stop'
@@ -78,6 +79,22 @@ if (-not $SkipModel) {
             New-Item -ItemType Directory -Path $stageLib -Force | Out-Null
             Copy-Item $ortLib (Join-Path $stageLib 'onnxruntime') -Recurse -Force
         }
+    }
+}
+
+if (-not $SkipVoice) {
+    $voiceSrc = Join-Path $root '.voice'
+    if (Test-Path (Join-Path $voiceSrc 'whisper-server.exe')) {
+        Write-Host '[2c/4] Staging offline Whisper engine and default Tiny model...'
+        $stageVoice = Join-Path $stage 'voice'
+        New-Item -ItemType Directory -Path $stageVoice -Force | Out-Null
+        Copy-Item (Join-Path $voiceSrc 'whisper-server.exe') $stageVoice
+        Copy-Item (Join-Path $voiceSrc 'whisper.dll') $stageVoice
+        Copy-Item (Join-Path $voiceSrc 'ggml.dll') $stageVoice
+        Copy-Item (Join-Path $voiceSrc 'ggml-base.dll') $stageVoice
+        Copy-Item (Join-Path $voiceSrc 'ggml-cpu-*.dll') $stageVoice
+        $tinyModel = Join-Path $voiceSrc 'ggml-tiny-q5_1.bin'
+        if (Test-Path $tinyModel) { Copy-Item $tinyModel $stageVoice }
     }
 }
 

@@ -18,11 +18,17 @@ internal sealed record UiStrings(
     string TrayShowShortcut,
     string TrayTooltip,
     string TrayStartWithWindows,
+    string TrayAutoListen,
+    string TrayVoiceModel,
     string TrayShortcut,
     string TrayLanguage,
     string TrayExit,
     string SpaceKey,
     string ShortcutBusy,
+    string ListeningHint,
+    string RecognizingHint,
+    string MicTooltip,
+    string MicStopTooltip,
     string ErrorReadVolume,
     string ErrorExecute,
     string UninstallConfirm,
@@ -71,11 +77,17 @@ internal static class Localization
         TrayShowShortcut: "Show Actions     {0}",
         TrayTooltip: "Actions  ·  {0}",
         TrayStartWithWindows: "Start with Windows",
+        TrayAutoListen: "Auto-listen on open",
+        TrayVoiceModel: "Voice model",
         TrayShortcut: "Shortcut",
         TrayLanguage: "Language",
         TrayExit: "Quit Actions",
         SpaceKey: "Space",
         ShortcutBusy: "{0} is already used by another app.",
+        ListeningHint: "Listening...",
+        RecognizingHint: "Recognizing...",
+        MicTooltip: "Voice input (Ctrl+M)",
+        MicStopTooltip: "Stop listening (Ctrl+M)",
         ErrorReadVolume: "Could not read device volume.",
         ErrorExecute: "Could not run the action. Check that the device or app is available.",
         UninstallConfirm: "Uninstall Actions and remove its startup entry and Start Menu shortcut?",
@@ -116,11 +128,17 @@ internal static class Localization
                 TrayShowShortcut: u.TrayShowShortcut ?? EnglishUi.TrayShowShortcut,
                 TrayTooltip: u.TrayTooltip ?? EnglishUi.TrayTooltip,
                 TrayStartWithWindows: u.TrayStartWithWindows ?? EnglishUi.TrayStartWithWindows,
+                TrayAutoListen: u.TrayAutoListen ?? EnglishUi.TrayAutoListen,
+                TrayVoiceModel: u.TrayVoiceModel ?? EnglishUi.TrayVoiceModel,
                 TrayShortcut: u.TrayShortcut ?? EnglishUi.TrayShortcut,
                 TrayLanguage: u.TrayLanguage ?? EnglishUi.TrayLanguage,
                 TrayExit: u.TrayExit ?? EnglishUi.TrayExit,
                 SpaceKey: u.SpaceKey ?? EnglishUi.SpaceKey,
                 ShortcutBusy: u.ShortcutBusy ?? EnglishUi.ShortcutBusy,
+                ListeningHint: u.ListeningHint ?? EnglishUi.ListeningHint,
+                RecognizingHint: u.RecognizingHint ?? EnglishUi.RecognizingHint,
+                MicTooltip: u.MicTooltip ?? EnglishUi.MicTooltip,
+                MicStopTooltip: u.MicStopTooltip ?? EnglishUi.MicStopTooltip,
                 ErrorReadVolume: u.ErrorReadVolume ?? EnglishUi.ErrorReadVolume,
                 ErrorExecute: u.ErrorExecute ?? EnglishUi.ErrorExecute,
                 UninstallConfirm: u.UninstallConfirm ?? EnglishUi.UninstallConfirm,
@@ -246,6 +264,14 @@ internal static class Localization
     public static string LoadSavedShortcut() => ReadSetting("shortcut") ?? ShortcutPresets.DefaultId;
 
     public static void SaveShortcut(string shortcutId) => WriteSetting("shortcut", shortcutId);
+
+    public static bool LoadAutoListen() => !string.Equals(ReadSetting("autoListen"), "false", StringComparison.OrdinalIgnoreCase);
+
+    public static void SaveAutoListen(bool enabled) => WriteSetting("autoListen", enabled ? "true" : "false");
+
+    public static string LoadVoiceModel() => ReadSetting("voiceModel") ?? "tiny";
+
+    public static void SaveVoiceModel(string modelId) => WriteSetting("voiceModel", modelId);
 
     static string LoadSavedLanguage() => ReadSetting("language") ?? "en";
 

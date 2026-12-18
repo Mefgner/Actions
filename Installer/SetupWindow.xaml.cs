@@ -1,6 +1,6 @@
 using System;
-using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace ActionsSetup;
 
@@ -15,14 +15,48 @@ public partial class SetupWindow : Window
         RefreshState();
     }
 
+    VoiceModelChoice SelectedVoiceModel()
+    {
+        if (VoiceModelBox.SelectedItem is ComboBoxItem item && item.Tag is string tag &&
+            Enum.TryParse<VoiceModelChoice>(tag, out var choice))
+            return choice;
+        return VoiceModelChoice.Tiny;
+    }
+
+    void SelectVoiceModel(VoiceModelChoice choice)
+    {
+        for (int i = 0; i < VoiceModelBox.Items.Count; i++)
+        {
+            if (VoiceModelBox.Items[i] is ComboBoxItem item &&
+                string.Equals(item.Tag as string, choice.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                VoiceModelBox.SelectedIndex = i;
+                break;
+            }
+        }
+        UpdateAutoListenEnabled();
+    }
+
+    void VoiceModelChanged(object sender, SelectionChangedEventArgs e) => UpdateAutoListenEnabled();
+
+    void UpdateAutoListenEnabled()
+    {
+        if (AutoListenBox == null) return;
+        AutoListenBox.IsEnabled = SelectedVoiceModel() != VoiceModelChoice.None;
+    }
+
     void RefreshState()
     {
         bool installed = InstallerEngine.IsInstalled();
         InstallBtn.Content = installed ? "Update / Reinstall" : "Install";
         UninstallBtn.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
         StartupBox.IsChecked = installed ? InstallerEngine.IsStartupEnabled() : true;
+        if (installed)
+            SelectVoiceModel(InstallerEngine.DetectInstalledVoiceModel(installDir));
+        else
+            SelectVoiceModel(VoiceModelChoice.Tiny);
         StatusText.Text = installed
-            ? "Actions is currently installed. You can update files, change startup settings, or uninstall."
+            ? "Actions is currently installed. You can update files, change voice model or startup settings, or uninstall."
             : "Ready to install Actions for your Windows user account.";
     }
 
@@ -31,6 +65,8 @@ public partial class SetupWindow : Window
         InstallBtn.IsEnabled = !busy;
         UninstallBtn.IsEnabled = !busy;
         CloseBtn.IsEnabled = !busy;
+        VoiceModelBox.IsEnabled = !busy;
+        AutoListenBox.IsEnabled = !busy && SelectedVoiceModel() != VoiceModelChoice.None;
         StartupBox.IsEnabled = !busy;
         ShortcutBox.IsEnabled = !busy;
         LaunchBox.IsEnabled = !busy;
@@ -43,12 +79,14 @@ public partial class SetupWindow : Window
             InstallDir: installDir,
             StartWithWindows: StartupBox.IsChecked == true,
             CreateStartMenuShortcut: ShortcutBox.IsChecked == true,
-            LaunchAfterInstall: LaunchBox.IsChecked == true);
+            LaunchAfterInstall: LaunchBox.IsChecked == true,
+            VoiceModel: SelectedVoiceModel(),
+            AutoListen: AutoListenBox.IsChecked == true);
 
         SetBusy(true);
         try
         {
-            await Task.Run(() => InstallerEngine.Install(options, msg => Dispatcher.Invoke(() => StatusText.Text = msg)));
+            await InstallerEngine.InstallAsync(options, msg => Dispatcher.Invoke(() => StatusText.Text = msg));
             RefreshState();
             StatusText.Text = options.StartWithWindows
                 ? "Installed successfully. Actions will start automatically with Windows (press Alt + Space anytime)."
@@ -73,7 +111,8 @@ public partial class SetupWindow : Window
         SetBusy(true);
         try
         {
-            await Task.Run(() => InstallerEngine.Uninstall(installDir, msg => Dispatcher.Invoke(() => StatusText.Text = msg)));
+            await System.Threading.Tasks.Task.Run(() =>
+                InstallerEngine.Uninstall(installDir, msg => Dispatcher.Invoke(() => StatusText.Text = msg)));
             RefreshState();
             StatusText.Text = "Actions has been uninstalled.";
         }

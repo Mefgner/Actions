@@ -22,6 +22,7 @@ powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 
 What **Actions Setup** does:
 - Installs Actions, all `locales/*.json` overlays, and the compact local ML worker into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
+- Lets you choose **offline multilingual voice input (Whisper)**: **Tiny (~32 MB, bundled offline default)**, **Base (~60 MB)**, **Small (~190 MB)**, or **Do not install voice input (0 MB, keyboard only)**, plus an **Auto-listen when Actions opens** toggle (cancels immediately on first keystroke; also toggleable anytime from the tray menu or with `Ctrl + M`).
 - Optionally adds **Start with Windows** (`HKCU\...\Run\Actions` with `--background` so it starts quietly in the tray on login). You can also toggle **Start with Windows** anytime from the system tray menu.
 - Optionally creates a **Start Menu** shortcut (`Actions`).
 - Registers Actions in **Windows Settings → Apps → Installed apps** for clean one-click uninstall (or run `Actions.exe --uninstall` / click **Uninstall** in `ActionsSetup.exe`).

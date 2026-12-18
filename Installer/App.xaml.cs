@@ -13,7 +13,21 @@ public partial class App : Application
         {
             try
             {
-                InstallerEngine.ExtractPayloadTo(Path.GetFullPath(targetDir));
+                InstallerEngine.ExtractPayloadTo(Path.GetFullPath(targetDir), VoiceModelChoice.Tiny);
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                Shutdown(1);
+            }
+            return;
+        }
+        if (e.Args is ["--check-extract-novoice", var noVoiceDir])
+        {
+            try
+            {
+                InstallerEngine.ExtractPayloadTo(Path.GetFullPath(noVoiceDir), VoiceModelChoice.None);
                 Shutdown(0);
             }
             catch (Exception ex)

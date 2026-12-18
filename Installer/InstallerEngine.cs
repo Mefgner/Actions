@@ -1,29 +1,50 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32;
 
 namespace ActionsSetup;
+
+internal enum VoiceModelChoice
+{
+    Tiny,
+    Base,
+    Small,
+    None
+}
 
 internal sealed record InstallOptions(
     string InstallDir,
     bool StartWithWindows,
     bool CreateStartMenuShortcut,
-    bool LaunchAfterInstall);
+    bool LaunchAfterInstall,
+    VoiceModelChoice VoiceModel,
+    bool AutoListen);
 
 internal static class InstallerEngine
 {
     public const string AppName = "Actions";
-    public const string AppVersion = "0.1.0";
+    public const string AppVersion = "0.2.0";
     const string QuitSignalName = @"Local\Actions.Palette.Quit.1";
     const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Actions";
     const string PayloadResourceName = "Actions.payload.zip";
+
+    static readonly Dictionary<VoiceModelChoice, (string Id, string FileName, string Url)> VoiceModels = new()
+    {
+        [VoiceModelChoice.Tiny] = ("tiny", "ggml-tiny-q5_1.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin"),
+        [VoiceModelChoice.Base] = ("base", "ggml-base-q5_1.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin"),
+        [VoiceModelChoice.Small] = ("small", "ggml-small-q5_1.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin")
+    };
 
     public static string DefaultInstallDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", AppName);
@@ -46,6 +67,17 @@ internal static class InstallerEngine
         catch { return false; }
     }
 
+    public static VoiceModelChoice DetectInstalledVoiceModel(string? installDir = null)
+    {
+        var voiceDir = Path.Combine(installDir ?? DefaultInstallDir, "voice");
+        if (!Directory.Exists(voiceDir) || !File.Exists(Path.Combine(voiceDir, "whisper-server.exe")))
+            return VoiceModelChoice.None;
+        if (File.Exists(Path.Combine(voiceDir, "ggml-small-q5_1.bin"))) return VoiceModelChoice.Small;
+        if (File.Exists(Path.Combine(voiceDir, "ggml-base-q5_1.bin"))) return VoiceModelChoice.Base;
+        if (File.Exists(Path.Combine(voiceDir, "ggml-tiny-q5_1.bin"))) return VoiceModelChoice.Tiny;
+        return VoiceModelChoice.None;
+    }
+
     public static Stream OpenPayloadStream()
     {
         var embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResourceName);
@@ -57,25 +89,85 @@ internal static class InstallerEngine
         throw new FileNotFoundException("Installer payload.zip was not found. Rebuild with build-installer.ps1.");
     }
 
-    public static void ExtractPayloadTo(string targetDir)
+    public static void ExtractPayloadTo(string targetDir, VoiceModelChoice voiceChoice = VoiceModelChoice.Tiny)
     {
         Directory.CreateDirectory(targetDir);
         using var stream = OpenPayloadStream();
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-        archive.ExtractToDirectory(targetDir, overwriteFiles: true);
+
+        foreach (var entry in archive.Entries)
+        {
+            var rel = entry.FullName.Replace('/', '\\');
+            if (rel.EndsWith("\\", StringComparison.Ordinal)) continue;
+
+            bool isVoiceEntry = rel.StartsWith(@"voice\", StringComparison.OrdinalIgnoreCase);
+            if (isVoiceEntry)
+            {
+                if (voiceChoice == VoiceModelChoice.None)
+                    continue;
+                // Skip bundled tiny model if the user picked Base or Small (we download that model instead).
+                if (voiceChoice != VoiceModelChoice.Tiny &&
+                    rel.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+                    continue;
+            }
+
+            var destPath = Path.Combine(targetDir, rel);
+            var destDir = Path.GetDirectoryName(destPath);
+            if (!string.IsNullOrEmpty(destDir)) Directory.CreateDirectory(destDir);
+            entry.ExtractToFile(destPath, overwrite: true);
+        }
+
+        var voiceDir = Path.Combine(targetDir, "voice");
+        if (voiceChoice == VoiceModelChoice.None && Directory.Exists(voiceDir))
+        {
+            Directory.Delete(voiceDir, recursive: true);
+        }
     }
 
-    public static void Install(InstallOptions options, Action<string> report)
+    public static async Task InstallAsync(InstallOptions options, Action<string> report, CancellationToken token = default)
     {
         report("Stopping any running instance...");
         StopRunningActions(options.InstallDir);
 
         report("Extracting Actions files...");
-        ExtractPayloadTo(options.InstallDir);
+        ExtractPayloadTo(options.InstallDir, options.VoiceModel);
 
         var exePath = InstalledExePath(options.InstallDir);
         if (!File.Exists(exePath))
             throw new FileNotFoundException("Actions.exe missing after extraction.", exePath);
+
+        if (options.VoiceModel != VoiceModelChoice.None)
+        {
+            var spec = VoiceModels[options.VoiceModel];
+            var voiceDir = Path.Combine(options.InstallDir, "voice");
+            Directory.CreateDirectory(voiceDir);
+            var modelPath = Path.Combine(voiceDir, spec.FileName);
+
+            // Clean up other Whisper model sizes so disk stays lean.
+            foreach (var existing in Directory.GetFiles(voiceDir, "ggml-*.bin"))
+            {
+                if (!Path.GetFileName(existing).Equals(spec.FileName, StringComparison.OrdinalIgnoreCase))
+                    File.Delete(existing);
+            }
+
+            if (!File.Exists(modelPath))
+            {
+                await DownloadFileAsync(spec.Url, modelPath, spec.FileName, report, token).ConfigureAwait(false);
+            }
+
+            SaveUserSettings(new Dictionary<string, string>
+            {
+                ["voiceModel"] = spec.Id,
+                ["autoListen"] = options.AutoListen ? "true" : "false"
+            });
+        }
+        else
+        {
+            SaveUserSettings(new Dictionary<string, string>
+            {
+                ["autoListen"] = "false"
+            });
+        }
 
         if (options.CreateStartMenuShortcut)
         {
@@ -102,6 +194,73 @@ internal static class InstallerEngine
                 UseShellExecute = true
             })?.Dispose();
         }
+    }
+
+    static async Task DownloadFileAsync(string url, string destination, string label, Action<string> report, CancellationToken token)
+    {
+        report($"Downloading {label}...");
+        var temp = destination + ".download";
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        long? total = resp.Content.Headers.ContentLength;
+
+        await using (var src = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
+        await using (var dst = File.Create(temp))
+        {
+            var buf = new byte[65536];
+            long readTotal = 0;
+            long lastReported = 0;
+            int read;
+            while ((read = await src.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
+            {
+                await dst.WriteAsync(buf.AsMemory(0, read), token).ConfigureAwait(false);
+                readTotal += read;
+                if (readTotal - lastReported >= 512 * 1024 || (total != null && readTotal == total))
+                {
+                    lastReported = readTotal;
+                    if (total is > 0)
+                    {
+                        int pct = (int)(readTotal * 100 / total.Value);
+                        report($"Downloading {label}... {pct}% ({readTotal / 1048576.0:0.0} / {total.Value / 1048576.0:0.0} MB)");
+                    }
+                    else
+                    {
+                        report($"Downloading {label}... {readTotal / 1048576.0:0.0} MB");
+                    }
+                }
+            }
+        }
+        File.Move(temp, destination, overwrite: true);
+    }
+
+    static void SaveUserSettings(Dictionary<string, string> updates)
+    {
+        try
+        {
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(appData)) return;
+            var path = Path.Combine(appData, AppName, "settings.json");
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    {
+                        if (prop.Value.ValueKind == JsonValueKind.String && prop.Value.GetString() is string s)
+                            values[prop.Name] = s;
+                    }
+                }
+                catch (JsonException) { }
+            }
+            foreach (var (k, v) in updates)
+                values[k] = v;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(values));
+        }
+        catch { }
     }
 
     public static void Uninstall(string installDir, Action<string> report)

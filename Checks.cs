@@ -81,6 +81,11 @@ internal static class Checks
             Check(ShortcutPresets.FallbackOrder(ShortcutPresets.Default)[1].Id == "ctrl+alt+space", "fallback to ctrl+alt+space");
             Check(Localization.FormatTemplate(Localization.Ui.ShortcutHint, ShortcutPresets.Default.FormatLabel(Localization.Ui)) == "Open  Alt + Space", "en shortcut label");
 
+            // Voice transcript cleaning & WAV header check
+            Check(LocalWhisper.CleanTranscript("  [BLANK_AUDIO]  ") == null, "whisper ignore blank");
+            Check(LocalWhisper.CleanTranscript(" (music) Volume 35. ") == "Volume 35", "whisper clean transcript");
+            Check(VoiceCapture.BuildWav(new byte[3200]).Length == 3244, "wav header length");
+
             // UI switching check (en -> ru -> en)
             Localization.SetLanguage("ru", persist: false);
             Check(ActionCatalog.Home[0].Title == "Загрузки" && Localization.Ui.Hint == "Что сделать?", "ru ui overlay");

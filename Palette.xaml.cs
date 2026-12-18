@@ -16,12 +16,21 @@ namespace Actions;
 
 internal record Row(Suggestion Item, ImageSource Image, bool Selected, string Verb);
 
+internal enum VoiceState { Idle, Listening, Recognizing }
+
 public partial class Palette : Window
 {
     static readonly Brush ActiveEditorBg = new SolidColorBrush(Color.FromRgb(0xF4, 0xF1, 0xFF));
     static readonly Brush ActiveEditorBorder = new SolidColorBrush(Color.FromRgb(0xD7, 0xCC, 0xFA));
     static readonly Brush IdleHintBrush = new SolidColorBrush(Color.FromRgb(0x68, 0x71, 0x86));
     static readonly Brush CaretBrushActive = new SolidColorBrush(Color.FromRgb(0xF3, 0x57, 0x38));
+    static readonly Brush MicIdleBg = new SolidColorBrush(Color.FromRgb(0xF9, 0xFA, 0xFC));
+    static readonly Brush MicIdleBorder = new SolidColorBrush(Color.FromRgb(0xDB, 0xDF, 0xE6));
+    static readonly Brush MicIdleGlyph = new SolidColorBrush(Color.FromRgb(0x69, 0x71, 0x83));
+    static readonly Brush MicListenBg = new SolidColorBrush(Color.FromRgb(0xFF, 0xF1, 0xEE));
+    static readonly Brush MicListenBorder = new SolidColorBrush(Color.FromRgb(0xF6, 0xB8, 0xAB));
+    static readonly Brush MicListenGlyph = new SolidColorBrush(Color.FromRgb(0xE0, 0x47, 0x2D));
+    static readonly Brush MicBusyGlyph = new SolidColorBrush(Color.FromRgb(0x67, 0x44, 0xEB));
 
     readonly DispatcherTimer timer = new();
     long lastSearch;
@@ -51,7 +60,23 @@ public partial class Palette : Window
     }
     bool pending;
     CancellationTokenSource? prediction;
+    CancellationTokenSource? voiceCts;
+    VoiceState voiceState = VoiceState.Idle;
+    bool voiceAvailable;
+    internal bool VoiceAvailable
+    {
+        get => voiceAvailable;
+        set
+        {
+            voiceAvailable = value;
+            MicButton.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            if (!value) StopListening();
+        }
+    }
     internal Func<string, CancellationToken, Task<ModelPrediction[]>>? Predict;
+    internal Func<byte[], CancellationToken, Task<string?>>? Transcribe;
+    internal Func<bool>? IsAutoListenEnabled;
+    internal Action? WarmUpVoice;
     internal Action? OnPresent;
     nint previous;
     internal Action<Suggestion> Execute = WindowsActions.Execute;
@@ -74,7 +99,7 @@ public partial class Palette : Window
         hotkeyRegistered = registered;
         if (shortcut != null) activeShortcut = shortcut;
         var ui = Localization.Ui;
-        Hint.Text = ui.Hint;
+        UpdateVoiceVisuals();
         ShortcutHint.Text = registered
             ? Localization.FormatTemplate(ui.ShortcutHint, activeShortcut.FormatLabel(ui))
             : ui.TrayOnlyHint;
@@ -112,12 +137,18 @@ public partial class Palette : Window
             Activate();
             Keyboard.Focus(Query);
         }
+        if (voiceAvailable && Transcribe != null && IsAutoListenEnabled?.Invoke() == true && Query.Text == "")
+        {
+            WarmUpVoice?.Invoke();
+            StartListening();
+        }
     }
 
     internal void Dismiss(bool restore = true)
     {
         timer.Stop();
         CancelPrediction();
+        StopListening();
         if (!IsVisible) return;
         Hide();
         if (restore && previous != 0) SetForegroundWindow(previous);
@@ -125,10 +156,112 @@ public partial class Palette : Window
 
     void OnDeactivated(object sender, EventArgs e) => Dismiss(false);
     void EscapeClick(object sender, RoutedEventArgs e) => Dismiss();
+    void MicClick(object sender, RoutedEventArgs e)
+    {
+        if (voiceState == VoiceState.Idle) StartListening();
+        else StopListening();
+    }
+
+    void StartListening()
+    {
+        if (!voiceAvailable || Transcribe == null) return;
+        StopListening();
+        var cts = new CancellationTokenSource();
+        voiceCts = cts;
+        SetVoiceState(VoiceState.Listening);
+        _ = ListenLoopAsync(cts);
+    }
+
+    internal void StopListening()
+    {
+        if (voiceCts != null)
+        {
+            voiceCts.Cancel();
+            voiceCts.Dispose();
+            voiceCts = null;
+        }
+        if (voiceState != VoiceState.Idle)
+            SetVoiceState(VoiceState.Idle);
+    }
+
+    void SetVoiceState(VoiceState state)
+    {
+        voiceState = state;
+        UpdateVoiceVisuals();
+    }
+
+    void UpdateVoiceVisuals()
+    {
+        var ui = Localization.Ui;
+        Hint.Text = voiceState switch
+        {
+            VoiceState.Listening => ui.ListeningHint,
+            VoiceState.Recognizing => ui.RecognizingHint,
+            _ => ui.Hint
+        };
+        MicButton.ToolTip = voiceState == VoiceState.Idle ? ui.MicTooltip : ui.MicStopTooltip;
+        switch (voiceState)
+        {
+            case VoiceState.Listening:
+                MicChip.Background = MicListenBg;
+                MicChip.BorderBrush = MicListenBorder;
+                MicGlyph.Stroke = MicListenGlyph;
+                break;
+            case VoiceState.Recognizing:
+                MicChip.Background = ActiveEditorBg;
+                MicChip.BorderBrush = ActiveEditorBorder;
+                MicGlyph.Stroke = MicBusyGlyph;
+                break;
+            default:
+                MicChip.Background = MicIdleBg;
+                MicChip.BorderBrush = MicIdleBorder;
+                MicGlyph.Stroke = MicIdleGlyph;
+                break;
+        }
+    }
+
+    async Task ListenLoopAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            var wav = await VoiceCapture.RecordUtteranceAsync(cts.Token);
+            if (cts.IsCancellationRequested || wav == null || voiceCts != cts)
+            {
+                if (voiceCts == cts) StopListening();
+                return;
+            }
+            SetVoiceState(VoiceState.Recognizing);
+            var text = await Transcribe!(wav, cts.Token);
+            if (cts.IsCancellationRequested || voiceCts != cts) return;
+            StopListening();
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                syncingQuery = true;
+                try
+                {
+                    Query.Text = text;
+                    Query.CaretIndex = text.Length;
+                    Hint.Visibility = Visibility.Hidden;
+                    ShortcutHint.Visibility = Visibility.Collapsed;
+                }
+                finally { syncingQuery = false; }
+                Refresh();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (voiceCts == cts) StopListening();
+        }
+        catch (Exception)
+        {
+            if (voiceCts == cts) StopListening();
+        }
+    }
 
     void QueryChanged(object sender, TextChangedEventArgs e)
     {
         if (syncingQuery) return;
+        StopListening();
         Hint.Visibility = Query.Text == "" ? Visibility.Visible : Visibility.Hidden;
         ShortcutHint.Visibility = Query.Text == "" ? Visibility.Visible : Visibility.Collapsed;
         CancelPrediction();
@@ -264,6 +397,16 @@ public partial class Palette : Window
     void KeyPressed(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; return; }
+        if (e.Key == Key.M && Keyboard.Modifiers == ModifierKeys.Control && voiceAvailable)
+        {
+            e.Handled = true;
+            if (voiceState == VoiceState.Idle) StartListening();
+            else StopListening();
+            return;
+        }
+        // Any intentional keystroke cancels auto-listening immediately so typing never clashes with voice.
+        if (voiceState != VoiceState.Idle && e.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.System))
+            StopListening();
         if (Adjusting && e.Key == Key.Back)
         {
             e.Handled = true;
