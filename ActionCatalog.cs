@@ -61,9 +61,18 @@ internal sealed record Suggestion(ActionSpec Spec, int? Percent = null, int? Del
         get
         {
             var loc = Localization.GetActiveActionLocale(Spec.Id);
-            if (Percent != null || Delta != null)
+            if (Percent != null && !IsRelativePercent)
                 return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
             return loc?.DefaultVerb ?? Spec.DefaultVerb;
+        }
+    }
+
+    public string ApplyVerb
+    {
+        get
+        {
+            var loc = Localization.GetActiveActionLocale(Spec.Id);
+            return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
         }
     }
 }

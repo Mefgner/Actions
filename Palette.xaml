@@ -5,7 +5,7 @@
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="#20242F"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True"
-        PreviewKeyDown="KeyPressed" Deactivated="OnDeactivated">
+        PreviewKeyDown="KeyPressed" PreviewTextInput="TextEntered" Deactivated="OnDeactivated">
     <Window.Resources>
         <Style x:Key="Keycap" TargetType="Border">
             <Setter Property="Background" Value="#F9FAFC"/>
@@ -92,7 +92,7 @@
                                     <TextBlock x:Name="Kind" Grid.Column="2" Text="{Binding Item.Kind}" Foreground="#727B8E"
                                                FontSize="13" VerticalAlignment="Center"/>
                                     <StackPanel x:Name="Action" Grid.Column="2" Orientation="Horizontal" Visibility="Collapsed">
-                                        <TextBlock Text="{Binding Item.Verb}" Foreground="#596276" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                                        <TextBlock Text="{Binding Verb}" Foreground="#596276" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
                                         <Border Style="{StaticResource Keycap}">
                                             <Path Stroke="#596276" StrokeThickness="1.4" StrokeLineJoin="Round"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"
@@ -112,45 +112,48 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Grid x:Name="Editor" Margin="15,8,14,6" Visibility="Collapsed">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Name="EditHint" Width="69" Text="Tab  ·  ← →" FontSize="13" Foreground="#687186" VerticalAlignment="Center"/>
-                <Slider Grid.Column="1" x:Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
-                        IsMoveToPointEnabled="True" Focusable="False" Margin="16,0,12,0" Height="32"
-                        AutomationProperties.Name="Volume" ValueChanged="VolumeChanged" PreviewMouseLeftButtonDown="StartAdjusting">
-                    <Slider.Template>
-                        <ControlTemplate TargetType="Slider">
-                            <Grid Background="Transparent">
-                                <Border Background="#E6E9F0" Height="5" CornerRadius="3"/>
-                                <Track x:Name="PART_Track">
-                                    <Track.DecreaseRepeatButton>
-                                        <RepeatButton Focusable="False">
-                                            <RepeatButton.Template>
-                                                <ControlTemplate TargetType="RepeatButton">
-                                                    <Border Height="5" Background="#8163EE" CornerRadius="3,0,0,3" Margin="0,0,-9,0"/>
-                                                </ControlTemplate>
-                                            </RepeatButton.Template>
-                                        </RepeatButton>
-                                    </Track.DecreaseRepeatButton>
-                                    <Track.Thumb>
-                                        <Thumb Cursor="Hand">
-                                            <Thumb.Template>
-                                                <ControlTemplate TargetType="Thumb">
-                                                    <Ellipse Width="18" Height="18" Stroke="#7859E2" StrokeThickness="4" Fill="White"/>
-                                                </ControlTemplate>
-                                            </Thumb.Template>
-                                        </Thumb>
-                                    </Track.Thumb>
-                                </Track>
-                            </Grid>
-                        </ControlTemplate>
-                    </Slider.Template>
-                </Slider>
-                <TextBlock x:Name="Level" Grid.Column="2" Width="54" TextAlignment="Right" FontWeight="SemiBold"
-                           Foreground="#6744D4" VerticalAlignment="Center"/>
-            </Grid>
+            <Border x:Name="Editor" Margin="5,6,5,4" Padding="10,4" CornerRadius="11" BorderThickness="1"
+                    BorderBrush="Transparent" Background="Transparent" Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="EditHint" MinWidth="78" Text="Tab  ·  ← →" FontSize="12.5" Foreground="#687186" VerticalAlignment="Center"/>
+                    <Slider Grid.Column="1" x:Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                            IsMoveToPointEnabled="True" Focusable="False" Margin="14,0,12,0" Height="32"
+                            AutomationProperties.Name="Volume" ValueChanged="VolumeChanged" PreviewMouseLeftButtonDown="StartAdjusting">
+                        <Slider.Template>
+                            <ControlTemplate TargetType="Slider">
+                                <Grid Background="Transparent">
+                                    <Border Background="#E6E9F0" Height="5" CornerRadius="3"/>
+                                    <Track x:Name="PART_Track">
+                                        <Track.DecreaseRepeatButton>
+                                            <RepeatButton Focusable="False">
+                                                <RepeatButton.Template>
+                                                    <ControlTemplate TargetType="RepeatButton">
+                                                        <Border Height="5" Background="#8163EE" CornerRadius="3,0,0,3" Margin="0,0,-9,0"/>
+                                                    </ControlTemplate>
+                                                </RepeatButton.Template>
+                                            </RepeatButton>
+                                        </Track.DecreaseRepeatButton>
+                                        <Track.Thumb>
+                                            <Thumb Cursor="Hand">
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Ellipse Width="18" Height="18" Stroke="#7859E2" StrokeThickness="4" Fill="White"/>
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Slider.Template>
+                    </Slider>
+                    <TextBlock x:Name="Level" Grid.Column="2" Width="54" TextAlignment="Right" FontWeight="SemiBold"
+                               Foreground="#6744D4" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
             <TextBlock x:Name="Error" Visibility="Collapsed" Foreground="#B23F2B" Margin="14,8" FontSize="13"/>
         </StackPanel>
         </Border>

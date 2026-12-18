@@ -14,10 +14,15 @@ using System.Windows.Threading;
 
 namespace Actions;
 
-internal record Row(Suggestion Item, ImageSource Image, bool Selected);
+internal record Row(Suggestion Item, ImageSource Image, bool Selected, string Verb);
 
 public partial class Palette : Window
 {
+    static readonly Brush ActiveEditorBg = new SolidColorBrush(Color.FromRgb(0xF4, 0xF1, 0xFF));
+    static readonly Brush ActiveEditorBorder = new SolidColorBrush(Color.FromRgb(0xD7, 0xCC, 0xFA));
+    static readonly Brush IdleHintBrush = new SolidColorBrush(Color.FromRgb(0x68, 0x71, 0x86));
+    static readonly Brush CaretBrushActive = new SolidColorBrush(Color.FromRgb(0xF3, 0x57, 0x38));
+
     readonly DispatcherTimer timer = new();
     long lastSearch;
     SearchHit[] hits = [];
@@ -26,16 +31,22 @@ public partial class Palette : Window
     Command? pinned;
     bool editing;
     bool syncingQuery;
+    string digitBuffer = "";
     bool Adjusting
     {
         get => editing;
         set
         {
+            bool changed = editing != value;
             editing = value;
-            EditHint.Text = value ? "←  ±1  →" : "Tab  ·  ← →";
-            EditHint.Foreground = value ? Level.Foreground : Brushes.SlateGray;
+            digitBuffer = "";
+            EditHint.Text = value ? "←  ±1  →  ·  0–9" : "Tab  ·  ← →";
+            EditHint.Foreground = value ? Level.Foreground : IdleHintBrush;
             EditHint.FontWeight = value ? FontWeights.SemiBold : FontWeights.Normal;
-            Query.CaretBrush = value ? Brushes.Transparent : Brushes.OrangeRed;
+            Editor.Background = value ? ActiveEditorBg : Brushes.Transparent;
+            Editor.BorderBrush = value ? ActiveEditorBorder : Brushes.Transparent;
+            Query.CaretBrush = value ? Brushes.Transparent : CaretBrushActive;
+            if (changed && items.Length > 0) RenderRows();
         }
     }
     bool pending;
@@ -189,7 +200,11 @@ public partial class Palette : Window
     {
         Rule.Visibility = items.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Results.ItemsSource = items.Select((item, index) =>
-            new Row(item, (ImageSource)FindResource(item.Icon), index == selected)).ToArray();
+        {
+            bool isSelected = index == selected;
+            string verb = isSelected && Adjusting && item.SupportsPercent ? item.ApplyVerb : item.Verb;
+            return new Row(item, (ImageSource)FindResource(item.Icon), isSelected, verb);
+        }).ToArray();
         Editor.Visibility = Visibility.Collapsed;
         if (items.Length > 0)
         {
@@ -249,10 +264,71 @@ public partial class Palette : Window
     void KeyPressed(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; return; }
+        if (Adjusting && e.Key == Key.Back)
+        {
+            e.Handled = true;
+            BackspaceDigit();
+            return;
+        }
         if (e.Key is not (Key.Enter or Key.Up or Key.Down or Key.Tab or Key.Left or Key.Right)) return;
-        if (e.Key is Key.Left or Key.Right && !Adjusting) return;
+        if (e.Key is Key.Left or Key.Right && !Adjusting)
+        {
+            // When the slider is already visible and the caret is at the end of the query,
+            // pressing Right enters adjustment mode immediately.
+            if (e.Key == Key.Right && Editor.Visibility == Visibility.Visible && Query.CaretIndex == Query.Text.Length)
+            {
+                e.Handled = true;
+                Adjust();
+                Navigate(Key.Right, e.IsRepeat);
+            }
+            return;
+        }
         e.Handled = true;
         Navigate(e.Key, e.IsRepeat);
+    }
+
+    void TextEntered(object sender, TextCompositionEventArgs e)
+    {
+        if (!Adjusting || Editor.Visibility != Visibility.Visible || string.IsNullOrEmpty(e.Text)) return;
+        if (e.Text.All(char.IsDigit))
+        {
+            e.Handled = true;
+            ApplyTypedDigits(e.Text);
+        }
+        else
+        {
+            // Typing non-digit text exits argument mode so the user can edit the query freely.
+            Adjusting = false;
+        }
+    }
+
+    internal void ApplyTypedDigits(string digits)
+    {
+        if (!Adjusting || Editor.Visibility != Visibility.Visible) return;
+        foreach (char ch in digits)
+        {
+            if (!char.IsDigit(ch)) continue;
+            string next = digitBuffer + ch;
+            if (int.TryParse(next, out int val) && val <= 100)
+            {
+                digitBuffer = next;
+                Volume.Value = val;
+            }
+            else
+            {
+                digitBuffer = ch.ToString();
+                Volume.Value = ch - '0';
+            }
+        }
+    }
+
+    internal void BackspaceDigit()
+    {
+        if (!Adjusting || Editor.Visibility != Visibility.Visible) return;
+        if (digitBuffer.Length == 0)
+            digitBuffer = ((int)Volume.Value).ToString();
+        digitBuffer = digitBuffer.Length > 1 ? digitBuffer[..^1] : "";
+        Volume.Value = digitBuffer.Length > 0 && int.TryParse(digitBuffer, out int val) ? val : 0;
     }
 
     internal void Navigate(Key key, bool repeat = false)
@@ -271,10 +347,17 @@ public partial class Palette : Window
         }
         else if (Adjusting)
         {
+            digitBuffer = "";
             Volume.Value += (key is Key.Right or Key.Up ? 1 : -1) * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 5 : 1);
         }
         else if (key is Key.Down or Key.Up)
         {
+            if (items.Length == 1 && Editor.Visibility == Visibility.Visible)
+            {
+                Adjust();
+                Volume.Value += (key == Key.Up ? 1 : -1) * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 5 : 1);
+                return;
+            }
             selected = (selected + (key == Key.Down ? 1 : -1) + items.Length) % items.Length;
             pinned = items[selected].Id;
             Error.Visibility = Visibility.Collapsed;
@@ -300,7 +383,12 @@ public partial class Palette : Window
         var item = items[selected];
         if (item.SupportsPercent)
         {
-            if (item.Percent == null) { Adjust(); return; }
+            // Enter #1 enters argument adjustment mode when no explicit absolute value was typed.
+            if (item.Percent == null || (item.IsRelativePercent && !Adjusting))
+            {
+                Adjust();
+                return;
+            }
             item = item with { Percent = (int)Volume.Value };
         }
         try

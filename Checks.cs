@@ -133,18 +133,31 @@ internal static class Checks
             palette.Query.Text = "volume";
             palette.Confirm();
             Check(confirmed == null && palette.Volume.Value == 40, "bare volume");
-            // Relative volume preview: ReadVolume=40 -> "louder" previews 50 and confirms 50
+            // Relative volume: text -> Enter (enter adjust mode) -> arrows / digits -> Enter (apply)
             palette.Query.Text = "louder";
             palette.Refresh();
             Check(confirmed == null && palette.Volume.Value == 50, "relative volume preview +10");
             palette.Confirm();
-            Check(confirmed?.Percent == 50, "relative volume confirm +10");
+            Check(confirmed == null && palette.Volume.Value == 50, "first enter enters adjust mode");
+            palette.Navigate(Key.Right);
+            Check(confirmed == null && palette.Volume.Value == 51, "arrows adjust after enter");
+            palette.ApplyTypedDigits("75");
+            Check(confirmed == null && palette.Volume.Value == 75, "digits adjust directly");
+            palette.BackspaceDigit();
+            Check(confirmed == null && palette.Volume.Value == 7, "backspace drops digit");
+            palette.BackspaceDigit();
+            Check(confirmed == null && palette.Volume.Value == 0, "second backspace clears to zero");
+            palette.ApplyTypedDigits("50");
+            palette.Confirm();
+            Check(confirmed?.Percent == 50, "second enter commits relative volume");
             confirmed = null;
             palette.Query.Text = "decrease volume by 15";
             palette.Refresh();
             Check(confirmed == null && palette.Volume.Value == 25, "relative volume preview -15");
             palette.Confirm();
-            Check(confirmed?.Percent == 25, "relative volume confirm -15");
+            Check(confirmed == null, "first enter enters adjust mode on delta");
+            palette.Confirm();
+            Check(confirmed?.Percent == 25, "second enter commits -15");
             confirmed = null;
             palette.Query.Text = "volume -1";
             palette.Confirm();
