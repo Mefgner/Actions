@@ -269,7 +269,7 @@ internal static class Localization
 
     public static void SaveAutoListen(bool enabled) => WriteSetting("autoListen", enabled ? "true" : "false");
 
-    public static string LoadVoiceModel() => ReadSetting("voiceModel") ?? "tiny";
+    public static string LoadVoiceModel() => ReadSetting("voiceModel") ?? "base";
 
     public static void SaveVoiceModel(string modelId) => WriteSetting("voiceModel", modelId);
 

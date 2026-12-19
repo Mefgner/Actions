@@ -16,7 +16,6 @@ namespace ActionsSetup;
 
 internal enum VoiceModelChoice
 {
-    Tiny,
     Base,
     Small,
     None
@@ -41,7 +40,6 @@ internal static class InstallerEngine
 
     static readonly Dictionary<VoiceModelChoice, (string Id, string FileName, string Url)> VoiceModels = new()
     {
-        [VoiceModelChoice.Tiny] = ("tiny", "ggml-tiny-q5_1.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin"),
         [VoiceModelChoice.Base] = ("base", "ggml-base-q5_1.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin"),
         [VoiceModelChoice.Small] = ("small", "ggml-small-q5_1.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin")
     };
@@ -74,8 +72,7 @@ internal static class InstallerEngine
             return VoiceModelChoice.None;
         if (File.Exists(Path.Combine(voiceDir, "ggml-small-q5_1.bin"))) return VoiceModelChoice.Small;
         if (File.Exists(Path.Combine(voiceDir, "ggml-base-q5_1.bin"))) return VoiceModelChoice.Base;
-        if (File.Exists(Path.Combine(voiceDir, "ggml-tiny-q5_1.bin"))) return VoiceModelChoice.Tiny;
-        return VoiceModelChoice.None;
+        return VoiceModelChoice.Base;
     }
 
     public static Stream OpenPayloadStream()
@@ -89,7 +86,7 @@ internal static class InstallerEngine
         throw new FileNotFoundException("Installer payload.zip was not found. Rebuild with build-installer.ps1.");
     }
 
-    public static void ExtractPayloadTo(string targetDir, VoiceModelChoice voiceChoice = VoiceModelChoice.Tiny)
+    public static void ExtractPayloadTo(string targetDir, VoiceModelChoice voiceChoice = VoiceModelChoice.Base)
     {
         Directory.CreateDirectory(targetDir);
         using var stream = OpenPayloadStream();
@@ -105,8 +102,8 @@ internal static class InstallerEngine
             {
                 if (voiceChoice == VoiceModelChoice.None)
                     continue;
-                // Skip bundled tiny model if the user picked Base or Small (we download that model instead).
-                if (voiceChoice != VoiceModelChoice.Tiny &&
+                // Skip bundled base model if the user picked Small (we download Small instead).
+                if (voiceChoice != VoiceModelChoice.Base &&
                     rel.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
                     continue;
             }

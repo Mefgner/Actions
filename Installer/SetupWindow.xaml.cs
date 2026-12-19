@@ -20,7 +20,7 @@ public partial class SetupWindow : Window
         if (VoiceModelBox.SelectedItem is ComboBoxItem item && item.Tag is string tag &&
             Enum.TryParse<VoiceModelChoice>(tag, out var choice))
             return choice;
-        return VoiceModelChoice.Tiny;
+        return VoiceModelChoice.Base;
     }
 
     void SelectVoiceModel(VoiceModelChoice choice)
@@ -54,7 +54,7 @@ public partial class SetupWindow : Window
         if (installed)
             SelectVoiceModel(InstallerEngine.DetectInstalledVoiceModel(installDir));
         else
-            SelectVoiceModel(VoiceModelChoice.Tiny);
+            SelectVoiceModel(VoiceModelChoice.Base);
         StatusText.Text = installed
             ? "Actions is currently installed. You can update files, change voice model or startup settings, or uninstall."
             : "Ready to install Actions for your Windows user account.";

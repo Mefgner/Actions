@@ -85,7 +85,7 @@ if (-not $SkipModel) {
 if (-not $SkipVoice) {
     $voiceSrc = Join-Path $root '.voice'
     if (Test-Path (Join-Path $voiceSrc 'whisper-server.exe')) {
-        Write-Host '[2c/4] Staging offline Whisper engine and default Tiny model...'
+        Write-Host '[2c/4] Staging offline Whisper engine and default Base model...'
         $stageVoice = Join-Path $stage 'voice'
         New-Item -ItemType Directory -Path $stageVoice -Force | Out-Null
         Copy-Item (Join-Path $voiceSrc 'whisper-server.exe') $stageVoice
@@ -93,8 +93,8 @@ if (-not $SkipVoice) {
         Copy-Item (Join-Path $voiceSrc 'ggml.dll') $stageVoice
         Copy-Item (Join-Path $voiceSrc 'ggml-base.dll') $stageVoice
         Copy-Item (Join-Path $voiceSrc 'ggml-cpu-*.dll') $stageVoice
-        $tinyModel = Join-Path $voiceSrc 'ggml-tiny-q5_1.bin'
-        if (Test-Path $tinyModel) { Copy-Item $tinyModel $stageVoice }
+        $baseModel = Join-Path $voiceSrc 'ggml-base-q5_1.bin'
+        if (Test-Path $baseModel) { Copy-Item $baseModel $stageVoice }
     }
 }
 

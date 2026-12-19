@@ -67,9 +67,9 @@ internal sealed class LocalWhisper : IDisposable
                 var id = ParseModelId(name);
                 var label = id switch
                 {
-                    "tiny" => "Tiny (~32 MB)",
-                    "base" => "Base (~60 MB)",
-                    "small" => "Small (~190 MB)",
+                    "base" => "Base (~57 MB)",
+                    "small" => "Small (~181 MB)",
+                    "medium" => "Medium",
                     _ => name
                 };
                 found.Add(new WhisperModelInfo(id, label, file));
@@ -79,7 +79,7 @@ internal sealed class LocalWhisper : IDisposable
 
         var preferred = Localization.LoadVoiceModel();
         activeModel = found.FirstOrDefault(m => m.Id.Equals(preferred, StringComparison.OrdinalIgnoreCase))
-            ?? found.FirstOrDefault(m => m.Id == "tiny")
+            ?? found.FirstOrDefault(m => m.Id == "base")
             ?? found.FirstOrDefault();
     }
 
@@ -199,7 +199,7 @@ internal sealed class LocalWhisper : IDisposable
             ArgumentList =
             {
                 "-m", model.Path,
-                "-t", "2",
+                "-t", "4",
                 "-bo", "1",
                 "-l", "auto",
                 "-nt",

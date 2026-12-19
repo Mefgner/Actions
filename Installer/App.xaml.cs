@@ -13,7 +13,7 @@ public partial class App : Application
         {
             try
             {
-                InstallerEngine.ExtractPayloadTo(Path.GetFullPath(targetDir), VoiceModelChoice.Tiny);
+                InstallerEngine.ExtractPayloadTo(Path.GetFullPath(targetDir), VoiceModelChoice.Base);
                 Shutdown(0);
             }
             catch (Exception ex)
