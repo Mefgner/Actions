@@ -212,7 +212,10 @@ internal static class VoiceCapture
         var callbackPin = GCHandle.Alloc(callback);
         try
         {
-            uint openRes = waveInOpen(out hWaveIn, -1, ref format, callback, 0, CallbackFunction);
+            int deviceId = Localization.LoadMicDeviceIndex();
+            uint openRes = waveInOpen(out hWaveIn, deviceId, ref format, callback, 0, CallbackFunction);
+            if (openRes != 0 && deviceId != -1)
+                openRes = waveInOpen(out hWaveIn, -1, ref format, callback, 0, CallbackFunction);
             if (openRes != 0)
             {
                 openError = $"waveInOpen failed with WinMM error code {openRes}";

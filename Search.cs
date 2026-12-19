@@ -138,9 +138,56 @@ internal static class Search
 
     public static SearchHit[] FindScored(string input)
     {
+        var trimmed = input.Trim();
         var raw = Normalize(input);
         if (raw == "")
             return ActionCatalog.Home.Select(x => new SearchHit(x, 1.0)).ToArray();
+
+        // 1. Explicit web search prefix ("? query", "g query", "yt query", "wiki query").
+        var explicitSearch = WebTools.TryParseExplicitSearch(trimmed);
+        if (explicitSearch is var (engine, searchQuery))
+        {
+            var title = Localization.FormatTemplate(Localization.Ui.SearchWithFormat, engine.Name);
+            var item = ActionCatalog.WebSearchSpec.ToSuggestion(
+                titleOverride: title,
+                subtitle: searchQuery,
+                payload: engine.BuildUrl(searchQuery),
+                kindOverride: engine.Name);
+            return [new SearchHit(item, 1.0)];
+        }
+
+        // 2. Direct URL ("https://...", "localhost:3000", "github.com").
+        var url = WebTools.TryParseUrl(trimmed);
+        if (url != null)
+        {
+            var item = ActionCatalog.OpenUrlSpec.ToSuggestion(
+                titleOverride: Localization.Ui.OpenLinkTitle,
+                subtitle: url,
+                payload: url);
+            return [new SearchHit(item, 1.0)];
+        }
+
+        // 3. Existing local path ("C:\Users\...", "%AppData%", "~\Desktop").
+        var localPath = WebTools.TryParseExistingPath(trimmed);
+        if (localPath != null)
+        {
+            var item = ActionCatalog.OpenPathSpec.ToSuggestion(
+                titleOverride: Localization.Ui.OpenPathTitle,
+                subtitle: localPath,
+                payload: localPath);
+            return [new SearchHit(item, 1.0)];
+        }
+
+        // 4. Inline formula / unit / dev converter ("2+2*5", "15% of 200", "120 km to mi", "0xff", "uuid").
+        var inline = InlineTools.TryEvaluate(trimmed);
+        if (inline != null)
+        {
+            var item = ActionCatalog.InlineResultSpec.ToSuggestion(
+                titleOverride: inline.DisplayValue,
+                subtitle: inline.Label,
+                payload: inline.CopyValue);
+            return [new SearchHit(item, 1.0)];
+        }
 
         if (blockingIntent.IsMatch(raw))
             return [];
@@ -158,6 +205,28 @@ internal static class Search
         }
 
         return [];
+    }
+
+    public static Suggestion? BuildWebFallback(string input)
+    {
+        var trimmed = input.Trim();
+        var raw = Normalize(trimmed);
+        if (raw.Length < 2 || blockingIntent.IsMatch(raw) || invalidNumber.IsMatch(raw))
+            return null;
+        // Don't offer web search for out-of-range volume typos like "volume 101" or "громкость 101".
+        var nums = NumberToken.Matches(raw);
+        if (nums.Count == 1 && int.TryParse(nums[0].Groups[1].Value, out int n) && n > 100)
+        {
+            var withoutNum = Regex.Replace(NumberToken.Replace(raw, " "), @"\s+", " ").Trim();
+            if (allAliases[Command.Volume].Any(a => a == withoutNum))
+                return null;
+        }
+        var engine = WebTools.ActiveEngine;
+        return ActionCatalog.WebSearchSpec.ToSuggestion(
+            titleOverride: Localization.FormatTemplate(Localization.Ui.SearchWithFormat, engine.Name),
+            subtitle: trimmed,
+            payload: engine.BuildUrl(trimmed),
+            kindOverride: engine.Name);
     }
 
     public static bool NeedsModel(string input, SearchHit[] lexical)
@@ -276,9 +345,25 @@ internal static class Search
                 scored.Add(new SearchHit(candidate, best));
         }
 
+        // Also match installed Start Menu apps when query has no numeric argument and >= 3 chars.
+        if (parsedPercent == null && textQuery.Length >= 3)
+        {
+            foreach (var app in AppIndex.All)
+            {
+                double appScore = ScoreAlias(app.NormalizedName, textQuery) * multiplier * 0.95;
+                if (appScore >= 0.72)
+                {
+                    var item = ActionCatalog.LaunchAppSpec.ToSuggestion(
+                        titleOverride: app.Name,
+                        payload: app.ShortcutPath);
+                    scored.Add(new SearchHit(item, appScore));
+                }
+            }
+        }
+
         return scored
             .OrderByDescending(x => x.Score)
-            .ThenBy(x => Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
+            .ThenBy(x => x.Item.Id == Command.LaunchApp ? int.MaxValue : Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
             .Take(3)
             .ToArray();
     }

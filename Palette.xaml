@@ -96,8 +96,11 @@
                                         <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <Image Source="{Binding Image}" Width="29" Height="29" Margin="0,0,13,0"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding Item.Title}" VerticalAlignment="Center"
-                                               FontWeight="Medium" FontSize="16"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Item.Title}" FontWeight="Medium" FontSize="16" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="SubtitleText" Text="{Binding Item.Subtitle}" Foreground="#727B8E"
+                                                   FontSize="12" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
                                     <TextBlock x:Name="Kind" Grid.Column="2" Text="{Binding Item.Kind}" Foreground="#727B8E"
                                                FontSize="13" VerticalAlignment="Center"/>
                                     <StackPanel x:Name="Action" Grid.Column="2" Orientation="Horizontal" Visibility="Collapsed">
@@ -112,6 +115,9 @@
                             </Border>
                         </Button>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Item.Subtitle}" Value="{x:Null}">
+                                <Setter TargetName="SubtitleText" Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding Selected}" Value="True">
                                 <Setter TargetName="Panel" Property="Background" Value="#EEF1F7"/>
                                 <Setter TargetName="Kind" Property="Visibility" Value="Collapsed"/>

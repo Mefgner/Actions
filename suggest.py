@@ -43,6 +43,7 @@ FIELDS = ("obj", "action", "intent", "neg")
 SUPPORTED = {
     "OPEN_EDITOR",
     "OPEN_CALCULATOR",
+    "OPEN_BROWSER",
     "OPEN_SETTINGS",
     "OPEN_DOWNLOADS",
     "SET_AUDIO",
@@ -216,6 +217,7 @@ SEMANTIC_PROTOTYPES: dict[str, tuple[str, ...]] = {
     "OPEN_DOWNLOADS": ("open downloads folder", "show downloaded files", "check what I downloaded"),
     "OPEN_EDITOR": ("open notepad", "write a quick note", "text editor"),
     "OPEN_CALCULATOR": ("open calculator", "calculate numbers", "do math"),
+    "OPEN_BROWSER": ("open web browser", "launch browser", "open internet"),
     "OPEN_SETTINGS": ("open windows settings", "system preferences"),
 }
 

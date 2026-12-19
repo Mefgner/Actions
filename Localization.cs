@@ -22,6 +22,7 @@ internal sealed record UiStrings(
     string TrayVoiceModel,
     string TrayShortcut,
     string TrayLanguage,
+    string TraySettings,
     string TrayExit,
     string SpaceKey,
     string ShortcutBusy,
@@ -29,6 +30,10 @@ internal sealed record UiStrings(
     string RecognizingHint,
     string MicTooltip,
     string MicStopTooltip,
+    string SearchWithFormat,
+    string CopiedLabel,
+    string OpenLinkTitle,
+    string OpenPathTitle,
     string ErrorReadVolume,
     string ErrorExecute,
     string UninstallConfirm,
@@ -81,6 +86,7 @@ internal static class Localization
         TrayVoiceModel: "Voice model",
         TrayShortcut: "Shortcut",
         TrayLanguage: "Language",
+        TraySettings: "Settings...",
         TrayExit: "Quit Actions",
         SpaceKey: "Space",
         ShortcutBusy: "{0} is already used by another app.",
@@ -88,6 +94,10 @@ internal static class Localization
         RecognizingHint: "Recognizing...",
         MicTooltip: "Voice input (Ctrl+M)",
         MicStopTooltip: "Stop listening (Ctrl+M)",
+        SearchWithFormat: "Search {0}",
+        CopiedLabel: "Copied",
+        OpenLinkTitle: "Open Link",
+        OpenPathTitle: "Open Path",
         ErrorReadVolume: "Could not read device volume.",
         ErrorExecute: "Could not run the action. Check that the device or app is available.",
         UninstallConfirm: "Uninstall Actions and remove its startup entry and Start Menu shortcut?",
@@ -132,6 +142,7 @@ internal static class Localization
                 TrayVoiceModel: u.TrayVoiceModel ?? EnglishUi.TrayVoiceModel,
                 TrayShortcut: u.TrayShortcut ?? EnglishUi.TrayShortcut,
                 TrayLanguage: u.TrayLanguage ?? EnglishUi.TrayLanguage,
+                TraySettings: u.TraySettings ?? EnglishUi.TraySettings,
                 TrayExit: u.TrayExit ?? EnglishUi.TrayExit,
                 SpaceKey: u.SpaceKey ?? EnglishUi.SpaceKey,
                 ShortcutBusy: u.ShortcutBusy ?? EnglishUi.ShortcutBusy,
@@ -139,6 +150,10 @@ internal static class Localization
                 RecognizingHint: u.RecognizingHint ?? EnglishUi.RecognizingHint,
                 MicTooltip: u.MicTooltip ?? EnglishUi.MicTooltip,
                 MicStopTooltip: u.MicStopTooltip ?? EnglishUi.MicStopTooltip,
+                SearchWithFormat: u.SearchWithFormat ?? EnglishUi.SearchWithFormat,
+                CopiedLabel: u.CopiedLabel ?? EnglishUi.CopiedLabel,
+                OpenLinkTitle: u.OpenLinkTitle ?? EnglishUi.OpenLinkTitle,
+                OpenPathTitle: u.OpenPathTitle ?? EnglishUi.OpenPathTitle,
                 ErrorReadVolume: u.ErrorReadVolume ?? EnglishUi.ErrorReadVolume,
                 ErrorExecute: u.ErrorExecute ?? EnglishUi.ErrorExecute,
                 UninstallConfirm: u.UninstallConfirm ?? EnglishUi.UninstallConfirm,
@@ -272,6 +287,15 @@ internal static class Localization
     public static string LoadVoiceModel() => ReadSetting("voiceModel") ?? "base";
 
     public static void SaveVoiceModel(string modelId) => WriteSetting("voiceModel", modelId);
+
+    public static string LoadSearchEngine() => ReadSetting("searchEngine") ?? WebTools.DefaultEngineId;
+
+    public static void SaveSearchEngine(string engineId) => WriteSetting("searchEngine", engineId);
+
+    public static int LoadMicDeviceIndex() =>
+        int.TryParse(ReadSetting("micDevice"), out int idx) ? idx : -1;
+
+    public static void SaveMicDeviceIndex(int deviceId) => WriteSetting("micDevice", deviceId.ToString());
 
     static string LoadSavedLanguage() => ReadSetting("language") ?? "en";
 

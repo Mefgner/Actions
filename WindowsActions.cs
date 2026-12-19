@@ -2,11 +2,15 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows;
+using Microsoft.Win32;
 
 namespace Actions;
 
 internal static class WindowsActions
 {
+    public static Action? OnOpenSettings { get; set; }
+
     public static void Execute(Suggestion item) => item.Spec.Run(item);
 
     public static void OpenDownloads() => OpenShellTarget(DownloadsPath());
@@ -16,6 +20,71 @@ internal static class WindowsActions
 
     public static void OpenShellTarget(string target) =>
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+
+    public static void OpenDefaultBrowser()
+    {
+        try
+        {
+            using var choice = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
+            var progId = choice?.GetValue("ProgId") as string;
+            if (!string.IsNullOrWhiteSpace(progId))
+            {
+                using var cmdKey = Registry.ClassesRoot.OpenSubKey($@"{progId}\shell\open\command");
+                if (cmdKey?.GetValue(null) is string cmd && !string.IsNullOrWhiteSpace(cmd))
+                {
+                    var exe = ExtractExecutablePath(cmd);
+                    if (!string.IsNullOrWhiteSpace(exe) && File.Exists(exe))
+                    {
+                        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true })?.Dispose();
+                        return;
+                    }
+                }
+            }
+        }
+        catch { }
+
+        // Fallback if registry lookup fails: open default browser via active search engine home.
+        OpenShellTarget("https://www.google.com");
+    }
+
+    static string? ExtractExecutablePath(string command)
+    {
+        var trimmed = command.Trim();
+        if (trimmed.StartsWith('"'))
+        {
+            int end = trimmed.IndexOf('"', 1);
+            return end > 1 ? trimmed[1..end] : null;
+        }
+        int space = trimmed.IndexOf(' ');
+        return space > 0 ? trimmed[..space] : trimmed;
+    }
+
+    public static void CopyToClipboard(string text)
+    {
+        if (!string.IsNullOrEmpty(text))
+            Clipboard.SetText(text);
+    }
+
+    public static void CleanClipboard()
+    {
+        if (Clipboard.ContainsText())
+            Clipboard.SetText(Clipboard.GetText());
+    }
+
+    public static void LockScreen() => LockWorkStation();
+
+    public static void ToggleWindowsTheme()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(
+            @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", writable: true);
+        if (key == null) return;
+        int current = key.GetValue("AppsUseLightTheme") is int v ? v : 1;
+        int next = current == 0 ? 1 : 0;
+        key.SetValue("AppsUseLightTheme", next, RegistryValueKind.DWord);
+        key.SetValue("SystemUsesLightTheme", next, RegistryValueKind.DWord);
+        SendMessageTimeout(new nint(0xFFFF), 0x001A, 0, "ImmersiveColorSet", 2, 1000, out _);
+    }
 
     public static void SetVolume(int percent) => WithEndpoint(endpoint =>
     {
@@ -58,6 +127,10 @@ internal static class WindowsActions
         }
         finally { Marshal.ReleaseComObject(devices); }
     }
+
+    [DllImport("user32.dll")] static extern bool LockWorkStation();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern nint SendMessageTimeout(nint hwnd, uint msg, nint wParam, string lParam, uint flags, uint timeout, out nint result);
 
     [DllImport("shell32.dll", PreserveSig = false)]
     static extern void SHGetKnownFolderPath(in Guid id, uint flags, nint token, out nint path);

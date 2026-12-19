@@ -10,11 +10,23 @@ internal enum Command
     Volume,
     Calculator,
     Notepad,
+    Browser,
     Settings,
     Sound,
     Microphone,
     Mute,
-    Unmute
+    Unmute,
+    TaskManager,
+    LockScreen,
+    CleanClipboard,
+    ToggleTheme,
+    ActionsSettings,
+    // Dynamic / computed actions
+    InlineResult,
+    OpenUrl,
+    OpenPath,
+    WebSearch,
+    LaunchApp
 }
 
 /// <summary>
@@ -37,29 +49,47 @@ internal sealed record ActionSpec(
     int DefaultStep = 10,
     bool RestoreFocus = false,
     bool SupportsPercent = false,
+    bool ShowsCopyFeedback = false,
     string? ParameterVerb = null,
     bool ShowOnHome = false)
 {
-    public Suggestion ToSuggestion(int? percent = null, int? delta = null) =>
-        new(this, percent, delta);
+    public Suggestion ToSuggestion(
+        int? percent = null,
+        int? delta = null,
+        string? titleOverride = null,
+        string? subtitle = null,
+        string? payload = null,
+        string? kindOverride = null,
+        string? verbOverride = null) =>
+        new(this, percent, delta, titleOverride, subtitle, payload, kindOverride, verbOverride);
 }
 
-internal sealed record Suggestion(ActionSpec Spec, int? Percent = null, int? Delta = null)
+internal sealed record Suggestion(
+    ActionSpec Spec,
+    int? Percent = null,
+    int? Delta = null,
+    string? TitleOverride = null,
+    string? Subtitle = null,
+    string? Payload = null,
+    string? KindOverride = null,
+    string? VerbOverride = null)
 {
     public Command Id => Spec.Id;
     public string Icon => Spec.Icon;
     public bool RestoreFocus => Spec.RestoreFocus;
     public bool SupportsPercent => Spec.SupportsPercent;
+    public bool ShowsCopyFeedback => Spec.ShowsCopyFeedback;
     public bool IsRelativePercent => Delta != null;
     public int? DeltaStep => Delta is int d ? Math.Abs(d) : null;
     public int ResolveRelativePercent(int currentVolume) => Math.Clamp(currentVolume + (Delta ?? 0), 0, 100);
 
-    public string Title => Localization.GetActiveActionLocale(Spec.Id)?.Title ?? Spec.Title;
-    public string Kind => Localization.GetActiveActionLocale(Spec.Id)?.Kind ?? Spec.Kind;
+    public string Title => TitleOverride ?? Localization.GetActiveActionLocale(Spec.Id)?.Title ?? Spec.Title;
+    public string Kind => KindOverride ?? Localization.GetActiveActionLocale(Spec.Id)?.Kind ?? Spec.Kind;
     public string Verb
     {
         get
         {
+            if (VerbOverride != null) return VerbOverride;
             var loc = Localization.GetActiveActionLocale(Spec.Id);
             if (Percent != null && !IsRelativePercent)
                 return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
@@ -71,6 +101,7 @@ internal sealed record Suggestion(ActionSpec Spec, int? Percent = null, int? Del
     {
         get
         {
+            if (VerbOverride != null) return VerbOverride;
             var loc = Localization.GetActiveActionLocale(Spec.Id);
             return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
         }
@@ -132,6 +163,16 @@ internal static class ActionCatalog
             ModelCommand: "OPEN_EDITOR"),
 
         new(
+            Id: Command.Browser,
+            Title: "Web Browser",
+            Kind: "App",
+            DefaultVerb: "Open",
+            Icon: "Globe",
+            Aliases: ["browser", "web browser", "internet", "open browser"],
+            Run: _ => WindowsActions.OpenDefaultBrowser(),
+            ModelCommand: "OPEN_BROWSER"),
+
+        new(
             Id: Command.Settings,
             Title: "Windows Settings",
             Kind: "System",
@@ -179,8 +220,104 @@ internal static class ActionCatalog
             Aliases: ["unmute", "unmute sound", "unmute audio", "turn on sound", "turn on audio", "sound on", "audio on", "restore sound", "restore audio"],
             Run: _ => WindowsActions.SetMute(false),
             ModelCommand: "UNMUTE_AUDIO",
-            RestoreFocus: true)
+            RestoreFocus: true),
+
+        new(
+            Id: Command.TaskManager,
+            Title: "Task Manager",
+            Kind: "System",
+            DefaultVerb: "Open",
+            Icon: "Settings",
+            Aliases: ["task manager", "taskmgr", "processes", "cpu usage"],
+            Run: _ => WindowsActions.OpenSystemApp("Taskmgr.exe")),
+
+        new(
+            Id: Command.LockScreen,
+            Title: "Lock PC",
+            Kind: "System",
+            DefaultVerb: "Run",
+            Icon: "Lock",
+            Aliases: ["lock", "lock pc", "lock screen", "lock computer"],
+            Run: _ => WindowsActions.LockScreen()),
+
+        new(
+            Id: Command.CleanClipboard,
+            Title: "Clean Clipboard Formatting",
+            Kind: "Clipboard",
+            DefaultVerb: "Run",
+            Icon: "Note",
+            Aliases: ["clean clipboard", "plain text", "strip formatting", "clear formatting"],
+            Run: _ => WindowsActions.CleanClipboard(),
+            RestoreFocus: true,
+            ShowsCopyFeedback: true),
+
+        new(
+            Id: Command.ToggleTheme,
+            Title: "Toggle Dark / Light Mode",
+            Kind: "System",
+            DefaultVerb: "Run",
+            Icon: "Settings",
+            Aliases: ["dark mode", "light mode", "toggle theme", "switch theme"],
+            Run: _ => WindowsActions.ToggleWindowsTheme(),
+            RestoreFocus: true),
+
+        new(
+            Id: Command.ActionsSettings,
+            Title: "Actions Settings",
+            Kind: "Actions",
+            DefaultVerb: "Open",
+            Icon: "Settings",
+            Aliases: ["actions settings", "actions preferences", "configure actions"],
+            Run: _ => WindowsActions.OnOpenSettings?.Invoke())
     ];
+
+    // Dynamic specs (not indexed by static aliases; created on the fly by Search / Palette).
+    public static readonly ActionSpec InlineResultSpec = new(
+        Id: Command.InlineResult,
+        Title: "Result",
+        Kind: "Calculate",
+        DefaultVerb: "Copy",
+        Icon: "Calc",
+        Aliases: [],
+        Run: item => WindowsActions.CopyToClipboard(item.Payload ?? ""),
+        RestoreFocus: true,
+        ShowsCopyFeedback: true);
+
+    public static readonly ActionSpec OpenUrlSpec = new(
+        Id: Command.OpenUrl,
+        Title: "Open Link",
+        Kind: "Web",
+        DefaultVerb: "Open",
+        Icon: "Globe",
+        Aliases: [],
+        Run: item => WindowsActions.OpenShellTarget(item.Payload!));
+
+    public static readonly ActionSpec OpenPathSpec = new(
+        Id: Command.OpenPath,
+        Title: "Open Path",
+        Kind: "Folder",
+        DefaultVerb: "Open",
+        Icon: "Folder",
+        Aliases: [],
+        Run: item => WindowsActions.OpenShellTarget(item.Payload!));
+
+    public static readonly ActionSpec WebSearchSpec = new(
+        Id: Command.WebSearch,
+        Title: "Web Search",
+        Kind: "Web",
+        DefaultVerb: "Search",
+        Icon: "Search",
+        Aliases: [],
+        Run: item => WindowsActions.OpenShellTarget(item.Payload!));
+
+    public static readonly ActionSpec LaunchAppSpec = new(
+        Id: Command.LaunchApp,
+        Title: "App",
+        Kind: "App",
+        DefaultVerb: "Open",
+        Icon: "AppTile",
+        Aliases: [],
+        Run: item => WindowsActions.OpenShellTarget(item.Payload!));
 
     public static Suggestion[] Home => All.Where(x => x.ShowOnHome).Take(3).Select(x => x.ToSuggestion()).ToArray();
 

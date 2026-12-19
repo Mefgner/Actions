@@ -81,4 +81,41 @@
             </DrawingGroup>
         </DrawingImage.Drawing>
     </DrawingImage>
+    <DrawingImage x:Key="Globe">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0 H32 V32 H0Z"/>
+                <GeometryDrawing Geometry="M10,1 L22,1 Q31,1 31,10 L31,22 Q31,31 22,31 L10,31 Q1,31 1,22 L1,10 Q1,1 10,1Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0.25,0" EndPoint="0.75,1"><GradientStop Color="#57B8FF" Offset="0"/><GradientStop Color="#2366F0" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
+                <GeometryDrawing Geometry="M16,7 A9,9 0 1 0 16,25 A9,9 0 1 0 16,7 Z M7.5,16 H24.5 M16,7 C12.5,10.5 12.5,21.5 16,25 C19.5,21.5 19.5,10.5 16,7 Z"><GeometryDrawing.Pen><Pen Brush="White" Thickness="1.7" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/></GeometryDrawing.Pen></GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="Search">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0 H32 V32 H0Z"/>
+                <GeometryDrawing Geometry="M10,1 L22,1 Q31,1 31,10 L31,22 Q31,31 22,31 L10,31 Q1,31 1,22 L1,10 Q1,1 10,1Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0.25,0" EndPoint="0.75,1"><GradientStop Color="#66A6FF" Offset="0"/><GradientStop Color="#3B6EF6" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
+                <GeometryDrawing Geometry="M14.5,8.5 A6,6 0 1 0 14.5,20.5 A6,6 0 1 0 14.5,8.5 Z M19,19 L24,24"><GeometryDrawing.Pen><Pen Brush="White" Thickness="2.2" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/></GeometryDrawing.Pen></GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="Lock">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0 H32 V32 H0Z"/>
+                <GeometryDrawing Geometry="M10,1 L22,1 Q31,1 31,10 L31,22 Q31,31 22,31 L10,31 Q1,31 1,22 L1,10 Q1,1 10,1Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0.25,0" EndPoint="0.75,1"><GradientStop Color="#FFA95A" Offset="0"/><GradientStop Color="#E85A34" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
+                <GeometryDrawing Geometry="M11.5,14 V11.5 A4.5,4.5 0 0 1 20.5,11.5 V14"><GeometryDrawing.Pen><Pen Brush="White" Thickness="2.1" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen></GeometryDrawing>
+                <GeometryDrawing Brush="White" Geometry="M10,14 H22 Q23.5,14 23.5,15.5 V22.5 Q23.5,24 22,24 H10 Q8.5,24 8.5,22.5 V15.5 Q8.5,14 10,14 Z"/>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="AppTile">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0 H32 V32 H0Z"/>
+                <GeometryDrawing Geometry="M10,1 L22,1 Q31,1 31,10 L31,22 Q31,31 22,31 L10,31 Q1,31 1,22 L1,10 Q1,1 10,1Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0.25,0" EndPoint="0.75,1"><GradientStop Color="#8E9EBC" Offset="0"/><GradientStop Color="#495775" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
+                <GeometryDrawing Brush="White" Geometry="M8,8 H14.5 V14.5 H8 Z M17.5,8 H24 V14.5 H17.5 Z M8,17.5 H14.5 V24 H8 Z M17.5,17.5 H24 V24 H17.5 Z"/>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 </ResourceDictionary>

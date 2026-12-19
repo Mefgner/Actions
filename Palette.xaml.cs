@@ -78,6 +78,8 @@ public partial class Palette : Window
     internal Func<bool>? IsAutoListenEnabled;
     internal Action? WarmUpVoice;
     internal Action? OnPresent;
+    internal bool EnableWebFallback = true;
+    string? copiedVerbOverride;
     nint previous;
     internal Action<Suggestion> Execute = WindowsActions.Execute;
     internal Func<int> ReadVolume = WindowsActions.ReadVolume;
@@ -286,18 +288,34 @@ public partial class Palette : Window
         lastSearch = Environment.TickCount64;
         hits = Search.FindScored(Query.Text);
         items = hits.Select(x => x.Item).ToArray();
+        copiedVerbOverride = null;
         pending = false;
         Results.IsHitTestVisible = true;
         Error.Visibility = Visibility.Collapsed;
         Adjusting = false;
         UpdateSelection();
+
+        bool waitingForModel = Predict != null && Search.NeedsModel(Query.Text, hits);
+        if (items.Length == 0 && !waitingForModel && EnableWebFallback)
+            ApplyWebFallback();
+
         RenderRows();
 
-        if (Predict != null && Search.NeedsModel(Query.Text, hits))
+        if (waitingForModel)
         {
             prediction = new CancellationTokenSource();
             _ = SuggestAsync(Query.Text, hits, prediction.Token);
         }
+    }
+
+    void ApplyWebFallback()
+    {
+        var fallback = Search.BuildWebFallback(Query.Text);
+        if (fallback == null) return;
+        hits = [new SearchHit(fallback, 0.40)];
+        items = [fallback];
+        selected = 0;
+        pinned = null;
     }
 
     void UpdateSelection()
@@ -320,13 +338,20 @@ public partial class Palette : Window
     async Task SuggestAsync(string text, SearchHit[] lexical, CancellationToken token)
     {
         var ml = await Predict!(text, token);
-        if (token.IsCancellationRequested || ml.Length == 0 || Query.Text != text) return;
-        var merged = Search.Merge(lexical, ml);
-        if (merged.Length == 0) return;
-        hits = merged;
-        items = merged.Select(x => x.Item).ToArray();
-        UpdateSelection();
-        RenderRows();
+        if (token.IsCancellationRequested || Query.Text != text) return;
+        var merged = ml.Length > 0 ? Search.Merge(lexical, ml) : lexical;
+        if (merged.Length > 0)
+        {
+            hits = merged;
+            items = merged.Select(x => x.Item).ToArray();
+            UpdateSelection();
+            RenderRows();
+        }
+        else if (EnableWebFallback)
+        {
+            ApplyWebFallback();
+            RenderRows();
+        }
     }
 
     void RenderRows()
@@ -335,7 +360,11 @@ public partial class Palette : Window
         Results.ItemsSource = items.Select((item, index) =>
         {
             bool isSelected = index == selected;
-            string verb = isSelected && Adjusting && item.SupportsPercent ? item.ApplyVerb : item.Verb;
+            string verb = isSelected && copiedVerbOverride != null
+                ? copiedVerbOverride
+                : isSelected && Adjusting && item.SupportsPercent
+                    ? item.ApplyVerb
+                    : item.Verb;
             return new Row(item, (ImageSource)FindResource(item.Icon), isSelected, verb);
         }).ToArray();
         Editor.Visibility = Visibility.Collapsed;
@@ -537,12 +566,29 @@ public partial class Palette : Window
         try
         {
             Execute(item);
-            Dismiss(item.RestoreFocus);
+            if (item.ShowsCopyFeedback && IsVisible)
+            {
+                copiedVerbOverride = Localization.Ui.CopiedLabel;
+                RenderRows();
+                bool restore = item.RestoreFocus;
+                _ = DismissAfterCopyFlashAsync(restore);
+            }
+            else
+            {
+                Dismiss(item.RestoreFocus);
+            }
         }
         catch (Exception)
         {
             ShowError(Localization.Ui.ErrorExecute);
         }
+    }
+
+    async Task DismissAfterCopyFlashAsync(bool restore)
+    {
+        await Task.Delay(300);
+        copiedVerbOverride = null;
+        Dismiss(restore);
     }
 
     internal void ShowError(string message)

@@ -19,6 +19,10 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 | `WindowsActions.cs` | OS execution primitives (Shell, `.exe`, Core Audio) | Only when a new Windows API/COM helper is needed |
 | `Artwork.xaml` | 32×32 vector icons (`DrawingImage`) | Only when no existing icon fits |
 | `Search.cs` | Fuzzy search, overlay layout recovery, blocking guards, ML fusion | Only when changing search ranking or new argument types |
+| `InlineTools.cs` | Zero-dependency math formula parser & unit/hex/color/UUID converters | When adding inline calculators or converters |
+| `WebTools.cs` | Search engine presets, URL & local path detection | When adding search engines or URL rules |
+| `AppIndex.cs` | Lightweight Start Menu `.lnk` app launcher index | Rarely |
+| `SettingsWindow.xaml(.cs)` | Compact settings dialog (shortcut, language, search engine, startup, mic/voice) | When adding user-facing settings |
 | `Palette.xaml` | Window layout (English defaults), typography, shadow, slider | Only for visual/layout changes |
 | `Palette.xaml.cs` | Keyboard handling, focus restore, debounce, parameter editor | Only for new interaction mechanics |
 | `LocalModel.cs` | Python worker lifecycle, warm-up, 3-min idle unload | Rarely — protocol or timeout changes |

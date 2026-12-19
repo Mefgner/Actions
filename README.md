@@ -40,11 +40,12 @@ What **Actions Setup** does:
 ## What to Try
 
 - Type `sound` and use `↑` `↓` to pick one of the three results. Press `Enter` or click a row to confirm.
-- Type `volume 35`. Drag the slider or press `Tab` and use `←` `→` (hold `Shift` for ±5). `Enter` applies system volume; `Esc` cancels. Without a number, the first `Enter` opens the slider at the current volume. Mute is controlled separately.
-- Try `open downloads`, `calculator`, `notepad`, `settings`, `microphone`, `mute sound`, `unmute sound`.
-- Try typos or reversed arguments: `calclator`, `notpad`, `35 volume`, or Russian overlay queries like `громкость 35`, `калкулятор`, `uhjvrjcnm 35`.
-- Try natural-language phrasing: `show my downloaded files`, `set speaker volume to 45 percent`, or `хочу что-нибудь записать`. Wait for the suggestion and press `Enter`.
-- Type an unknown query or a negation (`weather tomorrow`, `close notepad`, `do not unmute sound`). The result list clears.
+- Type `volume 35` (or relative: `louder`, `добавить громкости`, `decrease volume by 20`). Press `Enter` to enter adjustment mode, tweak with `←` `→` or direct digits `0–9`, then `Enter` to apply.
+- Type math or conversions inline: `2 + 2 * 5`, `450 + 15%`, `20% of 3200`, `sqrt(144)`, `120 km to mi`, `2.5 gb to mb`, `0xff`, `#6744EB`, `uuid`. Press `Enter` to copy the answer directly to the clipboard.
+- Type a link (`github.com`, `localhost:3000`, `https://...`) or an existing folder path (`%AppData%`, `C:\Windows`) to open it directly.
+- Search the web with `? query`, `g query`, `yt query`, `wiki query`, or simply type any free-form query — configure your default search engine (Google, DuckDuckGo, Bing, Perplexity, YouTube, Wikipedia) in **Settings...** from the tray menu (or type `actions settings`).
+- Try built-in actions (`browser`, `open downloads`, `calculator`, `notepad`, `task manager`, `lock pc`, `dark mode`, `clean clipboard`, `settings`, `microphone`, `mute sound`) or launch any installed Start Menu app by name.
+- Try natural-language phrasing (`show my downloaded files`, `set speaker volume to 45 percent`, `хочу что-нибудь записать`) or voice input (`Alt + Space` auto-listens when installed, or `Ctrl + M`).
 
 ## Search & Local ML Worker
 

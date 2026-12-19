@@ -81,6 +81,30 @@ internal static class Checks
             Check(ShortcutPresets.FallbackOrder(ShortcutPresets.Default)[1].Id == "ctrl+alt+space", "fallback to ctrl+alt+space");
             Check(Localization.FormatTemplate(Localization.Ui.ShortcutHint, ShortcutPresets.Default.FormatLabel(Localization.Ui)) == "Open  Alt + Space", "en shortcut label");
 
+            // Inline calculator, converters, URLs, web search prefixes, and new actions
+            Check(Search.Find("2 + 2 * 5").Single() is { Id: Command.InlineResult, Payload: "12" }, "calc precedence");
+            Check(Search.Find("(10,5 + 4,5) / 3").Single() is { Id: Command.InlineResult, Payload: "5" }, "calc comma decimals");
+            Check(Search.Find("20% of 3200").Single() is { Id: Command.InlineResult, Payload: "640" }, "calc percent of");
+            Check(Search.Find("450 + 15%").Single() is { Id: Command.InlineResult, Payload: "517.5" }, "calc add percent");
+            Check(Search.Find("sqrt(144)").Single() is { Id: Command.InlineResult, Payload: "12" }, "calc sqrt");
+            Check(Search.Find("0xff").Single() is { Id: Command.InlineResult, Payload: "255" }, "hex to dec");
+            Check(Search.Find("255 to hex").Single() is { Id: Command.InlineResult, Payload: "0xFF" }, "dec to hex");
+            Check(Search.Find("2.5 gb to mb").Single() is { Id: Command.InlineResult, Payload: "2560" }, "unit gb to mb");
+            Check(Search.Find("#6744EB").Single() is { Id: Command.InlineResult, Payload: "rgb(103, 68, 235)" }, "hex color");
+            Check(Search.Find("uuid").Single().Id == Command.InlineResult, "uuid generator");
+            Check(Search.Find("github.com/Mefgner/Actions").Single() is { Id: Command.OpenUrl, Payload: "https://github.com/Mefgner/Actions" }, "bare domain url");
+            Check(Search.Find("localhost:3000").Single() is { Id: Command.OpenUrl, Payload: "http://localhost:3000" }, "localhost url");
+            Check(Search.Find("? how to rebase git").Single() is { Id: Command.WebSearch, Subtitle: "how to rebase git" }, "explicit web search");
+            Check(Search.Find("yt lofi beats").Single() is { Id: Command.WebSearch, Kind: "YouTube" }, "youtube prefix search");
+            Check(Search.BuildWebFallback("weather tomorrow") is { Id: Command.WebSearch, Subtitle: "weather tomorrow" }, "web fallback");
+            Check(Search.BuildWebFallback("volume 101") == null, "no web fallback for invalid volume");
+            Check(Search.BuildWebFallback("close notepad") == null, "no web fallback for blocking intent");
+            Check(Search.Find("browser").First().Id == Command.Browser, "en browser");
+            Check(Search.Find("task manager").First().Id == Command.TaskManager, "en task manager");
+            Check(Search.Find("lock pc").First().Id == Command.LockScreen, "en lock pc");
+            Check(Search.Find("clean clipboard").First().Id == Command.CleanClipboard, "en clean clipboard");
+            Check(Search.Find("dark mode").First().Id == Command.ToggleTheme, "en toggle theme");
+
             // Voice transcript cleaning, WAV header & auto-gain normalization check
             Check(LocalWhisper.CleanTranscript("  [BLANK_AUDIO]  ") == null, "whisper ignore blank");
             Check(LocalWhisper.CleanTranscript(" (music) Volume 35. ") == "Volume 35", "whisper clean transcript");
@@ -173,6 +197,9 @@ internal static class Checks
             palette.Confirm();
             Check(confirmed == null && palette.Results.Items.Count == 0, "ignore stale action");
             Snapshot("empty");
+            palette.Query.Text = "450 + 15%";
+            palette.Refresh();
+            Snapshot("calc");
             Check(Search.FromModel("CLOSE_EDITOR", null) == null, "unsupported command");
             Check(Search.FromModel("SET_AUDIO", 150) == null, "out of range");
             if (integration) CheckModel(palette);

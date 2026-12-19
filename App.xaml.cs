@@ -27,6 +27,7 @@ public partial class App : Application
     LocalModel? model;
     LocalWhisper? whisper;
     Palette? palette;
+    SettingsWindow? settingsWindow;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -85,6 +86,8 @@ public partial class App : Application
 
         model = new LocalModel();
         whisper = new LocalWhisper();
+        AppIndex.RefreshAsync();
+        WindowsActions.OnOpenSettings = () => Dispatcher.BeginInvoke(ShowSettings);
         palette = new Palette
         {
             Predict = model.Predict,
@@ -287,10 +290,25 @@ public partial class App : Application
         }
 
         menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(ui.TraySettings, null, (_, _) => ShowSettings());
         menu.Items.Add(ui.TrayExit, null, (_, _) => Shutdown());
         tray.ContextMenuStrip = menu;
         tray.Text = registered ? Localization.FormatTemplate(ui.TrayTooltip, label) : "Actions";
         oldMenu?.Dispose();
+    }
+
+    void ShowSettings()
+    {
+        palette?.Dismiss(restore: false);
+        if (settingsWindow is { IsVisible: true })
+        {
+            settingsWindow.Activate();
+            return;
+        }
+        settingsWindow = new SettingsWindow(activeShortcut, SwitchShortcut, whisper, RebuildTray);
+        settingsWindow.Closed += (_, _) => settingsWindow = null;
+        settingsWindow.Show();
+        settingsWindow.Activate();
     }
 
     static void AddLanguageItem(Forms.ToolStripMenuItem parent, string label, string code)
