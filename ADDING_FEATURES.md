@@ -56,6 +56,7 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 8. **No unrequested dependencies.** Do not add NuGet packages or heavy Python libraries without explicit approval.
 9. **Single source of truth.** Never duplicate `switch (item.Id)` blocks across `Palette.xaml.cs`, `Search.cs`, and `WindowsActions.cs` — declare behavior on `ActionSpec` in `ActionCatalog.cs`. For adjustable settings like Volume/Brightness, keep **one** command with `IncreaseAliases`/`DecreaseAliases` and `ModelIncreaseCommand`/`ModelDecreaseCommand` instead of separate Up/Down commands.
 10. **Theme-safe UI.** Use `{DynamicResource ...}` brushes from `ThemeManager.cs` instead of hardcoded Light-only colors in `Palette.xaml` and `SettingsWindow.xaml`.
+11. **Rare, intentional doc sync.** Do not churn docs on trivial fixes, but whenever a completed task changes a settled decision, user flow, module map, or ML/voice setup, briefly update the matching doc (`DECISIONS.md`, `UX.md`, `UI.md`, `Architecture.md`, `ML.md`, `README.md`) as noted in [AGENTS.md](AGENTS.md).
 
 ---
 
