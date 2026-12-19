@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 namespace Actions;
 
 internal sealed record WhisperModelInfo(string Id, string Label, string Path);
+internal sealed record WhisperResult(string? Text, string? RawJson, long ElapsedMs, string? Error = null);
 
 /// <summary>
 /// Manages local CPU whisper-server.exe (multilingual, auto language detect) with 3-min idle unload (0 MB idle RAM).
@@ -115,13 +116,25 @@ internal sealed class LocalWhisper : IDisposable
 
     public async Task<string?> TranscribeAsync(byte[] wavBytes, CancellationToken token)
     {
-        if (stopped || !IsAvailable || wavBytes.Length < 100) return null;
+        var result = await TranscribeDetailedAsync(wavBytes, token).ConfigureAwait(false);
+        return result.Text;
+    }
+
+    public async Task<WhisperResult> TranscribeDetailedAsync(byte[] wavBytes, CancellationToken token)
+    {
+        var sw = Stopwatch.StartNew();
+        if (stopped || !IsAvailable)
+            return new WhisperResult(null, null, 0, "Whisper engine or model not installed.");
+        if (wavBytes.Length < 100)
+            return new WhisperResult(null, null, 0, "Audio buffer too short.");
 
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (stopped || token.IsCancellationRequested || !IsAvailable) return null;
-            if (!await EnsureServerAsync(token).ConfigureAwait(false)) return null;
+            if (stopped || token.IsCancellationRequested || !IsAvailable)
+                return new WhisperResult(null, null, sw.ElapsedMilliseconds, "Cancelled.");
+            if (!await EnsureServerAsync(token).ConfigureAwait(false))
+                return new WhisperResult(null, null, sw.ElapsedMilliseconds, "whisper-server.exe failed to start.");
 
             TouchIdleTimer();
             using var form = new MultipartFormDataContent();
@@ -132,20 +145,22 @@ internal sealed class LocalWhisper : IDisposable
             form.Add(new StringContent("0.0"), "temperature");
 
             using var resp = await http.PostAsync($"http://127.0.0.1:{port}/inference", form, token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) return null;
             var body = await resp.Content.ReadAsStringAsync(token).ConfigureAwait(false);
             TouchIdleTimer();
+            if (!resp.IsSuccessStatusCode)
+                return new WhisperResult(null, body, sw.ElapsedMilliseconds, $"HTTP {(int)resp.StatusCode}");
 
             using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("text", out var textProp) && textProp.GetString() is string raw)
-                return CleanTranscript(raw);
-            return null;
+            string? cleaned = doc.RootElement.TryGetProperty("text", out var textProp) && textProp.GetString() is string raw
+                ? CleanTranscript(raw)
+                : null;
+            return new WhisperResult(cleaned, body, sw.ElapsedMilliseconds);
         }
         catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or IOException or JsonException)
         {
             if (ex is not OperationCanceledException)
                 StopServer();
-            return null;
+            return new WhisperResult(null, null, sw.ElapsedMilliseconds, ex.Message);
         }
         finally
         {
@@ -190,6 +205,7 @@ internal sealed class LocalWhisper : IDisposable
                 "-nt",
                 "-sns",
                 "-nf",
+                "-nth", "0.80",
                 "-ng",
                 "--host", "127.0.0.1",
                 "--port", port.ToString()

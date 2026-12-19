@@ -81,10 +81,15 @@ internal static class Checks
             Check(ShortcutPresets.FallbackOrder(ShortcutPresets.Default)[1].Id == "ctrl+alt+space", "fallback to ctrl+alt+space");
             Check(Localization.FormatTemplate(Localization.Ui.ShortcutHint, ShortcutPresets.Default.FormatLabel(Localization.Ui)) == "Open  Alt + Space", "en shortcut label");
 
-            // Voice transcript cleaning & WAV header check
+            // Voice transcript cleaning, WAV header & auto-gain normalization check
             Check(LocalWhisper.CleanTranscript("  [BLANK_AUDIO]  ") == null, "whisper ignore blank");
             Check(LocalWhisper.CleanTranscript(" (music) Volume 35. ") == "Volume 35", "whisper clean transcript");
             Check(VoiceCapture.BuildWav(new byte[3200]).Length == 3244, "wav header length");
+            var quietPcm = new byte[4];
+            quietPcm[0] = 0xD0; quietPcm[1] = 0x07; // +2000 sample
+            var (normPcm, peakIn, gain) = VoiceCapture.NormalizePcm(quietPcm);
+            short peakOut = (short)(normPcm[0] | (normPcm[1] << 8));
+            Check(peakIn == 2000 && gain > 10.0 && peakOut >= 22000, "voice auto-gain normalization");
 
             // UI switching check (en -> ru -> en)
             Localization.SetLanguage("ru", persist: false);

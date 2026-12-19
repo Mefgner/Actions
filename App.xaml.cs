@@ -46,6 +46,11 @@ public partial class App : Application
             Shutdown(ScenarioChecks.Run(Path.GetFullPath(scenarioDir2), scenarioFile));
             return;
         }
+        if (e.Args is ["--check-voice", var voiceDir])
+        {
+            Shutdown(VoiceDiagnostics.Run(Path.GetFullPath(voiceDir)));
+            return;
+        }
         if (e.Args.Contains("--quit", StringComparer.OrdinalIgnoreCase))
         {
             SignalRunningInstanceToQuit();

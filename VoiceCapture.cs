@@ -8,9 +8,22 @@ using System.Threading.Tasks;
 
 namespace Actions;
 
+internal sealed record VoiceCaptureReport(
+    byte[]? RawWav,
+    byte[]? ProcessedWav,
+    double NoiseFloorRms,
+    double TriggerThresholdRms,
+    double PeakRms,
+    short PeakSample,
+    double AppliedGain,
+    bool SpeechDetected,
+    int TotalFrames,
+    int SpeechFrames,
+    string? Error = null);
+
 /// <summary>
 /// Captures 16 kHz 16-bit mono PCM audio via native Windows WinMM (zero external dependencies)
-/// with adaptive ambient noise floor + automatic speech endpoint detection.
+/// with adaptive low-floor VAD, generous pre-roll, and automatic peak normalization for Whisper.
 /// </summary>
 internal static class VoiceCapture
 {
@@ -21,24 +34,53 @@ internal static class VoiceCapture
     const int FrameBytes = SampleRate * (BitsPerSample / 8) * FrameMs / 1000; // 2048 bytes
     const int BufferCount = 4;
 
-    const int PreRollFrames = 5;           // ~320 ms before speech starts
-    const int CalibrationFrames = 3;       // ~192 ms initial ambient estimate
-    const int MinSpeechFrames = 3;         // ~192 ms minimum speech to avoid clicks
-    const int TrailingSilenceFrames = 11;  // ~704 ms silence after speech to auto-stop
-    const int MaxWaitFrames = 85;          // ~5.4 s wait if user stays silent
-    const int MaxSpeechFrames = 120;       // ~7.7 s max utterance length
+    const int PreRollFrames = 8;           // ~512 ms before trigger so first syllables are never clipped
+    const int CalibrationFrames = 3;       // ~192 ms initial ambient noise estimate
+    const int MinSpeechFrames = 2;         // ~128 ms speech to trigger quickly on short words
+    const int TrailingSilenceFrames = 12;  // ~768 ms silence after speech to auto-stop cleanly
+    const int MaxWaitFrames = 95;          // ~6.1 s wait if user stays silent
+    const int MaxSpeechFrames = 125;       // ~8.0 s max utterance length
+
+    const double MinNoiseFloor = 30.0;
+    const double MaxNoiseFloor = 1200.0;
+    const double MinTriggerRms = 160.0;
+    const double MinKeepRms = 110.0;
+    const double TargetPeak = 23000.0;     // ~ -3 dBFS for crisp Whisper input
+    const double MaxAutoGain = 14.0;       // Never amplify pure silence into harsh static
 
     const uint CallbackFunction = 0x00030000;
     const uint WimData = 0x3C0;
 
+    public static string[] ListInputDevices()
+    {
+        uint count = waveInGetNumDevs();
+        var list = new List<string>((int)count);
+        int size = Marshal.SizeOf<WaveInCapsW>();
+        for (uint i = 0; i < count; i++)
+        {
+            if (waveInGetDevCapsW((nint)i, out var caps, size) == 0)
+                list.Add($"[{i}] {caps.ProductName} ({caps.Channels} ch)");
+        }
+        return list.ToArray();
+    }
+
     /// <summary>
-    /// Records one spoken command and returns a 16 kHz mono WAV byte array,
+    /// Records one spoken command and returns a normalized 16 kHz mono WAV byte array,
     /// or null if cancelled or only silence was heard.
     /// </summary>
-    public static Task<byte[]?> RecordUtteranceAsync(CancellationToken token) =>
-        Task.Run(() => RecordSync(token), CancellationToken.None);
+    public static async Task<byte[]?> RecordUtteranceAsync(CancellationToken token)
+    {
+        var report = await RecordDetailedAsync(token, recordRawAll: false).ConfigureAwait(false);
+        return report.ProcessedWav;
+    }
 
-    static byte[]? RecordSync(CancellationToken token)
+    /// <summary>
+    /// Detailed capture used by --check-voice diagnostics (optionally retains the entire raw recording).
+    /// </summary>
+    public static Task<VoiceCaptureReport> RecordDetailedAsync(CancellationToken token, bool recordRawAll = true) =>
+        Task.Run(() => RecordSync(token, recordRawAll), CancellationToken.None);
+
+    static VoiceCaptureReport RecordSync(CancellationToken token, bool recordRawAll)
     {
         var format = new WaveFormatEx
         {
@@ -53,14 +95,19 @@ internal static class VoiceCapture
 
         var done = new ManualResetEventSlim(false);
         var captured = new MemoryStream(SampleRate * 2 * 4);
+        var rawAll = recordRawAll ? new MemoryStream(SampleRate * 2 * 6) : null;
         var preRoll = new Queue<byte[]>(PreRollFrames + 1);
-        double noiseFloor = 380;
+
+        double noiseFloor = 80.0;
+        double lastTriggerThreshold = MinTriggerRms;
+        double peakRms = 0;
         int frameCount = 0;
         bool speechStarted = false;
         int speechFrames = 0;
         int silenceFrames = 0;
         int speechActiveFrames = 0;
         bool stopping = false;
+        string? openError = null;
 
         nint hWaveIn = 0;
         var headers = new GCHandle[BufferCount];
@@ -75,19 +122,24 @@ internal static class VoiceCapture
             {
                 var frame = new byte[recorded];
                 Marshal.Copy(hdr.Data, frame, 0, recorded);
+                rawAll?.Write(frame, 0, frame.Length);
+
                 double rms = ComputeRms(frame);
+                if (rms > peakRms) peakRms = rms;
                 frameCount++;
 
                 if (!speechStarted)
                 {
                     if (frameCount <= CalibrationFrames)
                     {
-                        noiseFloor = Math.Clamp((noiseFloor * (frameCount - 1) + rms) / frameCount, 260, 1400);
+                        double avg = frameCount == 1 ? rms : (noiseFloor * (frameCount - 1) + rms) / frameCount;
+                        noiseFloor = Math.Clamp(avg, MinNoiseFloor, MaxNoiseFloor);
+                        lastTriggerThreshold = Math.Max(noiseFloor * 2.5, MinTriggerRms);
                     }
                     else
                     {
-                        double threshold = Math.Max(noiseFloor * 2.4, 580);
-                        if (rms >= threshold)
+                        lastTriggerThreshold = Math.Max(noiseFloor * 2.5, MinTriggerRms);
+                        if (rms >= lastTriggerThreshold)
                         {
                             speechFrames++;
                             if (speechFrames >= MinSpeechFrames)
@@ -104,7 +156,7 @@ internal static class VoiceCapture
                         else
                         {
                             speechFrames = 0;
-                            noiseFloor = Math.Clamp(noiseFloor * 0.92 + rms * 0.08, 260, 1400);
+                            noiseFloor = Math.Clamp(noiseFloor * 0.90 + rms * 0.10, MinNoiseFloor, MaxNoiseFloor);
                         }
                     }
 
@@ -129,7 +181,7 @@ internal static class VoiceCapture
                 {
                     captured.Write(frame, 0, frame.Length);
                     speechActiveFrames++;
-                    double keepThreshold = Math.Max(noiseFloor * 1.85, 440);
+                    double keepThreshold = Math.Max(noiseFloor * 1.7, MinKeepRms);
                     if (rms < keepThreshold)
                     {
                         silenceFrames++;
@@ -160,35 +212,52 @@ internal static class VoiceCapture
         var callbackPin = GCHandle.Alloc(callback);
         try
         {
-            if (waveInOpen(out hWaveIn, -1, ref format, callback, 0, CallbackFunction) != 0)
-                return null;
-
-            int hdrSize = Marshal.SizeOf<WaveHdr>();
-            for (int i = 0; i < BufferCount; i++)
+            uint openRes = waveInOpen(out hWaveIn, -1, ref format, callback, 0, CallbackFunction);
+            if (openRes != 0)
             {
-                var buf = new byte[FrameBytes];
-                buffers[i] = GCHandle.Alloc(buf, GCHandleType.Pinned);
-                var hdr = new WaveHdr
-                {
-                    Data = buffers[i].AddrOfPinnedObject(),
-                    BufferLength = (uint)FrameBytes
-                };
-                headers[i] = GCHandle.Alloc(hdr, GCHandleType.Pinned);
-                nint hdrPtr = headers[i].AddrOfPinnedObject();
-                if (waveInPrepareHeader(hWaveIn, hdrPtr, hdrSize) != 0 ||
-                    waveInAddBuffer(hWaveIn, hdrPtr, hdrSize) != 0)
-                    return null;
+                openError = $"waveInOpen failed with WinMM error code {openRes}";
             }
-
-            if (waveInStart(hWaveIn) != 0)
-                return null;
-
-            using var reg = token.Register(() =>
+            else
             {
-                stopping = true;
-                done.Set();
-            });
-            done.Wait();
+                int hdrSize = Marshal.SizeOf<WaveHdr>();
+                bool prepared = true;
+                for (int i = 0; i < BufferCount; i++)
+                {
+                    var buf = new byte[FrameBytes];
+                    buffers[i] = GCHandle.Alloc(buf, GCHandleType.Pinned);
+                    var hdr = new WaveHdr
+                    {
+                        Data = buffers[i].AddrOfPinnedObject(),
+                        BufferLength = (uint)FrameBytes
+                    };
+                    headers[i] = GCHandle.Alloc(hdr, GCHandleType.Pinned);
+                    nint hdrPtr = headers[i].AddrOfPinnedObject();
+                    if (waveInPrepareHeader(hWaveIn, hdrPtr, hdrSize) != 0 ||
+                        waveInAddBuffer(hWaveIn, hdrPtr, hdrSize) != 0)
+                    {
+                        openError = "Failed to prepare WinMM audio buffers.";
+                        prepared = false;
+                        break;
+                    }
+                }
+
+                if (prepared)
+                {
+                    if (waveInStart(hWaveIn) != 0)
+                    {
+                        openError = "waveInStart failed.";
+                    }
+                    else
+                    {
+                        using var reg = token.Register(() =>
+                        {
+                            stopping = true;
+                            done.Set();
+                        });
+                        done.Wait();
+                    }
+                }
+            }
         }
         finally
         {
@@ -214,10 +283,61 @@ internal static class VoiceCapture
             done.Dispose();
         }
 
-        if (token.IsCancellationRequested || !speechStarted || captured.Length < FrameBytes * MinSpeechFrames)
-            return null;
+        byte[]? rawWav = rawAll is { Length: > 0 } ? BuildWav(rawAll.ToArray()) : null;
 
-        return BuildWav(captured.ToArray());
+        if (openError != null || token.IsCancellationRequested || !speechStarted || captured.Length < FrameBytes * MinSpeechFrames)
+        {
+            return new VoiceCaptureReport(
+                RawWav: rawWav,
+                ProcessedWav: null,
+                NoiseFloorRms: noiseFloor,
+                TriggerThresholdRms: lastTriggerThreshold,
+                PeakRms: peakRms,
+                PeakSample: 0,
+                AppliedGain: 1.0,
+                SpeechDetected: speechStarted,
+                TotalFrames: frameCount,
+                SpeechFrames: speechActiveFrames,
+                Error: openError);
+        }
+
+        var pcm = captured.ToArray();
+        var (normalizedPcm, peakSample, gain) = NormalizePcm(pcm);
+        return new VoiceCaptureReport(
+            RawWav: rawWav,
+            ProcessedWav: BuildWav(normalizedPcm),
+            NoiseFloorRms: noiseFloor,
+            TriggerThresholdRms: lastTriggerThreshold,
+            PeakRms: peakRms,
+            PeakSample: peakSample,
+            AppliedGain: gain,
+            SpeechDetected: true,
+            TotalFrames: frameCount,
+            SpeechFrames: speechActiveFrames);
+    }
+
+    internal static (byte[] Pcm, short PeakSample, double Gain) NormalizePcm(byte[] pcm16)
+    {
+        int peak = 0;
+        for (int i = 0; i < pcm16.Length - 1; i += 2)
+        {
+            short s = (short)(pcm16[i] | (pcm16[i + 1] << 8));
+            int abs = s == short.MinValue ? 32768 : Math.Abs(s);
+            if (abs > peak) peak = abs;
+        }
+        if (peak < 180 || peak >= TargetPeak)
+            return (pcm16, (short)Math.Min(peak, short.MaxValue), 1.0);
+
+        double gain = Math.Min(TargetPeak / peak, MaxAutoGain);
+        var outBuf = new byte[pcm16.Length];
+        for (int i = 0; i < pcm16.Length - 1; i += 2)
+        {
+            short s = (short)(pcm16[i] | (pcm16[i + 1] << 8));
+            int scaled = (int)Math.Clamp(Math.Round(s * gain), short.MinValue, short.MaxValue);
+            outBuf[i] = (byte)(scaled & 0xFF);
+            outBuf[i + 1] = (byte)((scaled >> 8) & 0xFF);
+        }
+        return (outBuf, (short)Math.Min(peak, short.MaxValue), gain);
     }
 
     internal static byte[] BuildWav(byte[] pcmData)
@@ -281,6 +401,21 @@ internal static class VoiceCapture
         public nint Reserved;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WaveInCapsW
+    {
+        public ushort ManufacturerId;
+        public ushort ProductId;
+        public uint DriverVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string ProductName;
+        public uint Formats;
+        public ushort Channels;
+        public ushort Reserved1;
+    }
+
+    [DllImport("winmm.dll")] static extern uint waveInGetNumDevs();
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern uint waveInGetDevCapsW(nint deviceId, out WaveInCapsW caps, int size);
     [DllImport("winmm.dll")] static extern uint waveInOpen(out nint hWaveIn, int deviceId, ref WaveFormatEx format, WaveInProc callback, nint instance, uint flags);
     [DllImport("winmm.dll")] static extern uint waveInPrepareHeader(nint hWaveIn, nint hdr, int size);
     [DllImport("winmm.dll")] static extern uint waveInUnprepareHeader(nint hWaveIn, nint hdr, int size);
