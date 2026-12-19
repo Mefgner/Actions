@@ -26,8 +26,12 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 | `Palette.xaml` | Window layout (English defaults), typography, shadow, slider | Only for visual/layout changes |
 | `Palette.xaml.cs` | Keyboard handling, focus restore, debounce, parameter editor | Only for new interaction mechanics |
 | `LocalModel.cs` | Python worker lifecycle, warm-up, 3-min idle unload | Rarely — protocol or timeout changes |
-| `VoiceCapture.cs` + `LocalWhisper.cs` | Optional offline Whisper voice input (WinMM capture + `whisper-server.exe` with idle unload) | Only when changing voice UX or ASR runtime |
+| `VoiceCapture.cs` + `LocalWhisper.cs` + `VoiceDiagnostics.cs` | Optional offline Whisper voice input (WinMM capture + `whisper-server.exe` + `--check-voice`) | Only when changing voice UX or ASR runtime |
+| `UsageHistory.cs` | Frecency top-3 home ranking & `↑` query recall (`history.json`) | Rarely |
+| `ThemeManager.cs` | `System (Auto)` / `Light` / `Dark` dynamic WPF brush palette | When adding themed UI colors |
+| `ShortcutPresets.cs` | Global hotkey presets (`Alt+Space`, `Ctrl+Space`, `Ctrl+Alt+Space`) & fallback order | Rarely |
 | `StartupManager.cs` | Per-user Windows Startup (`HKCU\...\Run`) and self-uninstall helpers | Rarely |
+| `DECISIONS.md` | Settled product, UX, ML, and architecture decisions | Update whenever a major design decision changes |
 | `Installer/` + `build-installer.ps1` | Native WPF `ActionsSetup` installer packaging into `dist\ActionsSetup\` | Only when changing install payload or setup UI |
 | `suggest.py` | Lightweight CPU MiniLM worker (reads `locales/*.json` automatically) | Enabling a newly supported trained ML command |
 | `pack_model.py` | Auto-packs compact ONNX + `vocab.tsv` into `.model/` | Rarely |
@@ -50,7 +54,8 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 6. **Never attach `Effect` to a container holding text.** In `Palette.xaml`, `DropShadowEffect` must stay on an empty sibling `<Border>` behind `Surface` (`RenderOptions.ClearTypeHint="Enabled"`).
 7. **Never block the UI thread.** Any slow work (ML, disk, network) must run asynchronously with `CancellationToken`.
 8. **No unrequested dependencies.** Do not add NuGet packages or heavy Python libraries without explicit approval.
-9. **Single source of truth.** Never duplicate `switch (item.Id)` blocks across `Palette.xaml.cs`, `Search.cs`, and `WindowsActions.cs` — declare behavior on `ActionSpec` in `ActionCatalog.cs`.
+9. **Single source of truth.** Never duplicate `switch (item.Id)` blocks across `Palette.xaml.cs`, `Search.cs`, and `WindowsActions.cs` — declare behavior on `ActionSpec` in `ActionCatalog.cs`. For adjustable settings like Volume/Brightness, keep **one** command with `IncreaseAliases`/`DecreaseAliases` and `ModelIncreaseCommand`/`ModelDecreaseCommand` instead of separate Up/Down commands.
+10. **Theme-safe UI.** Use `{DynamicResource ...}` brushes from `ThemeManager.cs` instead of hardcoded Light-only colors in `Palette.xaml` and `SettingsWindow.xaml`.
 
 ---
 

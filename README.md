@@ -1,6 +1,6 @@
 # Actions for Windows
 
-[UX — palette behavior](UX.md) · [UI — style & next steps](UI.md) · [Architecture](Architecture.md) · [ML — experiments & runtime](ML.md) · [Feature Guideline](ADDING_FEATURES.md)
+[UX — palette behavior](UX.md) · [UI — style & next steps](UI.md) · [Architecture](Architecture.md) · [ML & Speech](ML.md) · [Decisions Log](DECISIONS.md) · [Feature Guideline](ADDING_FEATURES.md)
 
 First prototype of a command palette for Windows built with WPF (.NET 10 SDK for Windows).
 
@@ -69,6 +69,13 @@ To run the headless end-to-end user scenario suite (`tests/scenarios.json`) thro
 ```powershell
 .\bin\Release\net10.0-windows\Actions.exe --check-scenarios .check | Out-Null
 Get-Content .\.check\scenarios.txt
+```
+
+To debug microphone levels, listen to recorded `raw.wav`/`processed.wav`, and inspect raw Whisper JSON output:
+
+```powershell
+.\bin\Release\net10.0-windows\Actions.exe --check-voice .check\voice_debug | Out-Null
+Get-Content .\.check\voice_debug\voice.txt
 ```
 
 After quitting Actions from the tray, you can verify hotkey toggle and window lifecycle with:
