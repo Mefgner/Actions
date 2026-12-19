@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Actions;
@@ -20,15 +21,7 @@ internal enum VoiceState { Idle, Listening, Recognizing }
 
 public partial class Palette : Window
 {
-    static readonly Brush ActiveEditorBg = new SolidColorBrush(Color.FromRgb(0xF4, 0xF1, 0xFF));
-    static readonly Brush ActiveEditorBorder = new SolidColorBrush(Color.FromRgb(0xD7, 0xCC, 0xFA));
-    static readonly Brush IdleHintBrush = new SolidColorBrush(Color.FromRgb(0x68, 0x71, 0x86));
     static readonly Brush CaretBrushActive = new SolidColorBrush(Color.FromRgb(0xF3, 0x57, 0x38));
-    static readonly Brush MicIdleBg = new SolidColorBrush(Color.FromRgb(0xF9, 0xFA, 0xFC));
-    static readonly Brush MicIdleBorder = new SolidColorBrush(Color.FromRgb(0xDB, 0xDF, 0xE6));
-    static readonly Brush MicIdleGlyph = new SolidColorBrush(Color.FromRgb(0x69, 0x71, 0x83));
-    static readonly Brush MicListenBg = new SolidColorBrush(Color.FromRgb(0xFF, 0xF1, 0xEE));
-    static readonly Brush MicListenBorder = new SolidColorBrush(Color.FromRgb(0xF6, 0xB8, 0xAB));
     static readonly Brush MicListenGlyph = new SolidColorBrush(Color.FromRgb(0xE0, 0x47, 0x2D));
     static readonly Brush MicBusyGlyph = new SolidColorBrush(Color.FromRgb(0x67, 0x44, 0xEB));
 
@@ -41,6 +34,8 @@ public partial class Palette : Window
     bool editing;
     bool syncingQuery;
     string digitBuffer = "";
+    int historyIndex = -1;
+    internal bool RecordUsageHistory = true;
     bool Adjusting
     {
         get => editing;
@@ -50,10 +45,18 @@ public partial class Palette : Window
             editing = value;
             digitBuffer = "";
             EditHint.Text = value ? "←  ±1  →  ·  0–9" : "Tab  ·  ← →";
-            EditHint.Foreground = value ? Level.Foreground : IdleHintBrush;
+            EditHint.SetResourceReference(TextBlock.ForegroundProperty, value ? "AccentText" : "MutedText");
             EditHint.FontWeight = value ? FontWeights.SemiBold : FontWeights.Normal;
-            Editor.Background = value ? ActiveEditorBg : Brushes.Transparent;
-            Editor.BorderBrush = value ? ActiveEditorBorder : Brushes.Transparent;
+            if (value)
+            {
+                Editor.SetResourceReference(Border.BackgroundProperty, "ActiveEditorBg");
+                Editor.SetResourceReference(Border.BorderBrushProperty, "ActiveEditorBorder");
+            }
+            else
+            {
+                Editor.Background = Brushes.Transparent;
+                Editor.BorderBrush = Brushes.Transparent;
+            }
             Query.CaretBrush = value ? Brushes.Transparent : CaretBrushActive;
             if (changed && items.Length > 0) RenderRows();
         }
@@ -124,6 +127,7 @@ public partial class Palette : Window
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
             Query.Clear();
             pinned = null;
+            historyIndex = -1;
             Refresh();
             // Move to the destination monitor before using its DPI.
             SetWindowPos(hwnd, 0, area.Left + area.Width / 2, area.Top + area.Height / 4, 0, 0, 0x15);
@@ -131,7 +135,16 @@ public partial class Palette : Window
             Width = Math.Min(628, area.Width / scale);
             SetWindowPos(hwnd, 0, area.Left + (area.Width - (int)(Width * scale)) / 2,
                 area.Top + area.Height / 4, 0, 0, 0x15);
+            bool animate = ShowActivated && Opacity > 0;
+            if (animate) Opacity = 0.01;
             Show();
+            if (animate)
+            {
+                BeginAnimation(OpacityProperty, new DoubleAnimation(0.01, 1.0, TimeSpan.FromMilliseconds(110))
+                {
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                });
+            }
             if (ShowActivated) SetForegroundWindow(hwnd);
         }
         if (ShowActivated)
@@ -205,19 +218,24 @@ public partial class Palette : Window
         switch (voiceState)
         {
             case VoiceState.Listening:
-                MicChip.Background = MicListenBg;
-                MicChip.BorderBrush = MicListenBorder;
+                MicChip.SetResourceReference(Border.BackgroundProperty, "MicListenBg");
+                MicChip.SetResourceReference(Border.BorderBrushProperty, "MicListenBorder");
                 MicGlyph.Stroke = MicListenGlyph;
+                VoiceMeterHost.Visibility = Visibility.Visible;
                 break;
             case VoiceState.Recognizing:
-                MicChip.Background = ActiveEditorBg;
-                MicChip.BorderBrush = ActiveEditorBorder;
+                MicChip.SetResourceReference(Border.BackgroundProperty, "ActiveEditorBg");
+                MicChip.SetResourceReference(Border.BorderBrushProperty, "ActiveEditorBorder");
                 MicGlyph.Stroke = MicBusyGlyph;
+                VoiceMeterHost.Visibility = Visibility.Collapsed;
+                VoiceMeterFill.Width = 0;
                 break;
             default:
-                MicChip.Background = MicIdleBg;
-                MicChip.BorderBrush = MicIdleBorder;
-                MicGlyph.Stroke = MicIdleGlyph;
+                MicChip.SetResourceReference(Border.BackgroundProperty, "KeycapBg");
+                MicChip.SetResourceReference(Border.BorderBrushProperty, "KeycapBorder");
+                MicGlyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "KeycapText");
+                VoiceMeterHost.Visibility = Visibility.Collapsed;
+                VoiceMeterFill.Width = 0;
                 break;
         }
     }
@@ -226,7 +244,12 @@ public partial class Palette : Window
     {
         try
         {
-            var wav = await VoiceCapture.RecordUtteranceAsync(cts.Token);
+            var wav = await VoiceCapture.RecordUtteranceAsync(cts.Token, level =>
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (voiceCts == cts && voiceState == VoiceState.Listening)
+                        VoiceMeterFill.Width = Math.Max(4, VoiceMeterHost.ActualWidth * level);
+                }));
             if (cts.IsCancellationRequested || wav == null || voiceCts != cts)
             {
                 if (voiceCts == cts) StopListening();
@@ -524,6 +547,16 @@ public partial class Palette : Window
         }
         else if (key is Key.Down or Key.Up)
         {
+            // Pressing Up on an empty query at row 0 recalls the last executed command.
+            if (key == Key.Up && Query.Text == "" && selected == 0 && UsageHistory.RecentQueries.Count > 0)
+            {
+                historyIndex = Math.Min(historyIndex + 1, UsageHistory.RecentQueries.Count - 1);
+                var recalled = UsageHistory.RecentQueries[historyIndex];
+                Query.Text = recalled;
+                Query.CaretIndex = recalled.Length;
+                Refresh();
+                return;
+            }
             if (items.Length == 1 && Editor.Visibility == Visibility.Visible)
             {
                 Adjust();
@@ -566,6 +599,8 @@ public partial class Palette : Window
         try
         {
             Execute(item);
+            if (RecordUsageHistory)
+                UsageHistory.Record(item, Query.Text);
             if (item.ShowsCopyFeedback && IsVisible)
             {
                 copiedVerbOverride = Localization.Ui.CopiedLabel;

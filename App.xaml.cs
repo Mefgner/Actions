@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace Actions;
@@ -32,6 +33,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        ThemeManager.Apply();
         if (e.Args is ["--check" or "--check-model", var directory])
         {
             Shutdown(Checks.Run(Path.GetFullPath(directory), e.Args[0] == "--check-model"));
@@ -128,6 +130,7 @@ public partial class App : Application
         };
         RebuildTray();
         Localization.LanguageChanged += RebuildTray;
+        SystemEvents.UserPreferenceChanged += OnSystemThemeChanged;
         palette.ApplyLanguage(registered, activeShortcut);
 
         if (e.Args is ["--check-window", var log])
@@ -321,8 +324,15 @@ public partial class App : Application
         parent.DropDownItems.Add(item);
     }
 
+    void OnSystemThemeChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General)
+            Dispatcher.BeginInvoke(() => ThemeManager.Apply());
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.UserPreferenceChanged -= OnSystemThemeChanged;
         Localization.LanguageChanged -= RebuildTray;
         if (registered) UnregisterHotKey(handle, Shortcut);
         whisper?.Dispose();

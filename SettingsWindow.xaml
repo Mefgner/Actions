@@ -1,15 +1,15 @@
 <Window x:Class="Actions.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Actions Settings" Width="460" SizeToContent="Height" ResizeMode="CanMinimize"
-        WindowStartupLocation="CenterScreen" Background="#F6F7FA"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="#20242F"
+        Title="Actions Settings" Width="468" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource WindowBackdrop}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="{DynamicResource PrimaryText}"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True">
     <Window.Resources>
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="#F7F8FB"/>
-            <Setter Property="BorderBrush" Value="#E8EBF2"/>
+            <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="12,10"/>
@@ -36,15 +36,39 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="SmallButton" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource KeycapBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource KeycapBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Border Margin="16" Background="#FEFEFF" BorderBrush="#E1E4EC" BorderThickness="1" CornerRadius="16" Padding="22">
+    <Border Margin="16" Background="{DynamicResource SurfaceBg}" BorderBrush="{DynamicResource SurfaceBorder}" BorderThickness="1" CornerRadius="16" Padding="22">
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
                 <Image Source="{StaticResource Mark}" Width="30" Height="30" Margin="0,0,12,0"/>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Actions Settings" FontSize="19" FontWeight="SemiBold"/>
-                    <TextBlock Text="Changes are saved automatically" FontSize="12" Foreground="#6C768A"/>
+                    <TextBlock Text="Changes are saved automatically" FontSize="12" Foreground="{DynamicResource MutedText}"/>
                 </StackPanel>
             </StackPanel>
 
@@ -60,28 +84,38 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="10"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="10"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="Shortcut" VerticalAlignment="Center" Foreground="#4B5568"/>
+                    <TextBlock Grid.Row="0" Text="Shortcut" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
                     <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ShortcutBox" Padding="8,5" SelectionChanged="ShortcutChanged"/>
 
-                    <TextBlock Grid.Row="2" Text="UI Language" VerticalAlignment="Center" Foreground="#4B5568"/>
+                    <TextBlock Grid.Row="2" Text="UI Language" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
                     <ComboBox Grid.Row="2" Grid.Column="1" x:Name="LanguageBox" Padding="8,5" SelectionChanged="LanguageChanged"/>
 
-                    <TextBlock Grid.Row="4" Text="Search Engine" VerticalAlignment="Center" Foreground="#4B5568"/>
-                    <ComboBox Grid.Row="4" Grid.Column="1" x:Name="SearchEngineBox" Padding="8,5" SelectionChanged="SearchEngineChanged"/>
+                    <TextBlock Grid.Row="4" Text="Theme" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                    <ComboBox Grid.Row="4" Grid.Column="1" x:Name="ThemeBox" Padding="8,5" SelectionChanged="ThemeChanged">
+                        <ComboBoxItem Tag="system" Content="System (Auto)"/>
+                        <ComboBoxItem Tag="light" Content="Light"/>
+                        <ComboBoxItem Tag="dark" Content="Dark"/>
+                    </ComboBox>
+
+                    <TextBlock Grid.Row="6" Text="Search Engine" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                    <ComboBox Grid.Row="6" Grid.Column="1" x:Name="SearchEngineBox" Padding="8,5" SelectionChanged="SearchEngineChanged"/>
                 </Grid>
             </Border>
 
             <Border Style="{StaticResource Card}">
-                <CheckBox x:Name="StartupBox" Content="Start Actions automatically with Windows" Checked="StartupChanged" Unchecked="StartupChanged"/>
+                <CheckBox x:Name="StartupBox" Content="Start Actions automatically with Windows"
+                          Foreground="{DynamicResource PrimaryText}" Checked="StartupChanged" Unchecked="StartupChanged"/>
             </Border>
 
             <Border x:Name="VoiceCard" Style="{StaticResource Card}" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Text="Voice Input (Offline Whisper)" FontSize="12" FontWeight="SemiBold" Foreground="#596377" Margin="0,0,0,8"/>
+                    <TextBlock Text="Voice Input (Offline Whisper)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,8"/>
                     <CheckBox x:Name="AutoListenBox" Content="Auto-listen when Actions opens" Margin="0,0,0,10"
-                              Checked="AutoListenChanged" Unchecked="AutoListenChanged"/>
+                              Foreground="{DynamicResource PrimaryText}" Checked="AutoListenChanged" Unchecked="AutoListenChanged"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="130"/>
@@ -91,13 +125,22 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="10"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="10"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Text="Microphone" VerticalAlignment="Center" Foreground="#4B5568"/>
+                        <TextBlock Grid.Row="0" Text="Microphone" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
                         <ComboBox Grid.Row="0" Grid.Column="1" x:Name="MicBox" Padding="8,5" SelectionChanged="MicChanged"/>
 
-                        <TextBlock x:Name="VoiceModelLabel" Grid.Row="2" Text="Whisper Model" VerticalAlignment="Center" Foreground="#4B5568"/>
-                        <ComboBox Grid.Row="2" Grid.Column="1" x:Name="VoiceModelBox" Padding="8,5" SelectionChanged="VoiceModelChanged"/>
+                        <Button Grid.Row="2" x:Name="TestMicBtn" Content="Test Mic" Style="{StaticResource SmallButton}"
+                                HorizontalAlignment="Left" Click="TestMicClick"/>
+                        <Grid Grid.Row="2" Grid.Column="1" x:Name="MicMeterHost" Height="8" VerticalAlignment="Center">
+                            <Border Background="{DynamicResource SliderTrackBg}" CornerRadius="4"/>
+                            <Border x:Name="MicMeterFill" Width="0" HorizontalAlignment="Left" CornerRadius="4" Background="#6744EB"/>
+                        </Grid>
+
+                        <TextBlock x:Name="VoiceModelLabel" Grid.Row="4" Text="Whisper Model" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                        <ComboBox Grid.Row="4" Grid.Column="1" x:Name="VoiceModelBox" Padding="8,5" SelectionChanged="VoiceModelChanged"/>
                     </Grid>
                 </StackPanel>
             </Border>

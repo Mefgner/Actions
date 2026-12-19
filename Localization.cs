@@ -297,6 +297,10 @@ internal static class Localization
 
     public static void SaveMicDeviceIndex(int deviceId) => WriteSetting("micDevice", deviceId.ToString());
 
+    public static string LoadTheme() => ReadSetting("theme") ?? ThemeManager.DefaultMode;
+
+    public static void SaveTheme(string theme) => WriteSetting("theme", theme);
+
     static string LoadSavedLanguage() => ReadSetting("language") ?? "en";
 
     static void SaveLanguage(string code) => WriteSetting("language", code);

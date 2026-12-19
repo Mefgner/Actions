@@ -77,6 +77,7 @@ internal static class ScenarioChecks
             }
 
             int defaultReadVolume = suite!.DefaultReadVolume;
+            UsageHistory.ClearInMemoryForTest();
             Localization.Reload();
 
             int pass = 0, partial = 0, fail = 0;

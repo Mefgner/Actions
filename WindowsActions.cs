@@ -84,6 +84,7 @@ internal static class WindowsActions
         key.SetValue("AppsUseLightTheme", next, RegistryValueKind.DWord);
         key.SetValue("SystemUsesLightTheme", next, RegistryValueKind.DWord);
         SendMessageTimeout(new nint(0xFFFF), 0x001A, 0, "ImmersiveColorSet", 2, 1000, out _);
+        Application.Current?.Dispatcher.BeginInvoke(() => ThemeManager.Apply());
     }
 
     public static void SetVolume(int percent) => WithEndpoint(endpoint =>

@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -9,6 +10,7 @@ public partial class SettingsWindow : Window
     readonly Action<ShortcutPreset> switchShortcut;
     readonly LocalWhisper? whisper;
     readonly Action refreshTray;
+    CancellationTokenSource? micTestCts;
     bool loading = true;
 
     internal SettingsWindow(ShortcutPreset currentShortcut, Action<ShortcutPreset> switchShortcut, LocalWhisper? whisper, Action refreshTray)
@@ -18,6 +20,7 @@ public partial class SettingsWindow : Window
         this.refreshTray = refreshTray;
         InitializeComponent();
         LoadValues(currentShortcut);
+        Closed += (_, _) => StopMicTest();
         loading = false;
     }
 
@@ -44,6 +47,18 @@ public partial class SettingsWindow : Window
             if (Localization.ActiveCode.Equals(pack.Code, StringComparison.OrdinalIgnoreCase))
                 LanguageBox.SelectedItem = item;
         }
+
+        var activeTheme = Localization.LoadTheme();
+        for (int i = 0; i < ThemeBox.Items.Count; i++)
+        {
+            if (ThemeBox.Items[i] is ComboBoxItem item &&
+                string.Equals(item.Tag as string, activeTheme, StringComparison.OrdinalIgnoreCase))
+            {
+                ThemeBox.SelectedIndex = i;
+                break;
+            }
+        }
+        if (ThemeBox.SelectedIndex < 0) ThemeBox.SelectedIndex = 0;
 
         SearchEngineBox.Items.Clear();
         var activeEngine = WebTools.ActiveEngine.Id;
@@ -101,6 +116,16 @@ public partial class SettingsWindow : Window
             Localization.SetLanguage(code);
     }
 
+    void ThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        if (ThemeBox.SelectedItem is ComboBoxItem { Tag: string mode })
+        {
+            Localization.SaveTheme(mode);
+            ThemeManager.Apply(mode);
+        }
+    }
+
     void SearchEngineChanged(object sender, SelectionChangedEventArgs e)
     {
         if (loading) return;
@@ -129,7 +154,47 @@ public partial class SettingsWindow : Window
     {
         if (loading) return;
         if (MicBox.SelectedItem is ComboBoxItem { Tag: int id })
+        {
             Localization.SaveMicDeviceIndex(id);
+            if (micTestCts != null)
+            {
+                StopMicTest();
+                StartMicTest();
+            }
+        }
+    }
+
+    void TestMicClick(object sender, RoutedEventArgs e)
+    {
+        if (micTestCts != null) StopMicTest();
+        else StartMicTest();
+    }
+
+    void StartMicTest()
+    {
+        StopMicTest();
+        int deviceId = MicBox.SelectedItem is ComboBoxItem { Tag: int id } ? id : -1;
+        var cts = new CancellationTokenSource();
+        micTestCts = cts;
+        TestMicBtn.Content = "Stop Test";
+        _ = VoiceCapture.MonitorLevelAsync(deviceId, level =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (micTestCts == cts)
+                    MicMeterFill.Width = Math.Max(4, MicMeterHost.ActualWidth * level);
+            }), cts.Token);
+    }
+
+    void StopMicTest()
+    {
+        if (micTestCts != null)
+        {
+            micTestCts.Cancel();
+            micTestCts.Dispose();
+            micTestCts = null;
+        }
+        TestMicBtn.Content = "Test Mic";
+        MicMeterFill.Width = 0;
     }
 
     void VoiceModelChanged(object sender, SelectionChangedEventArgs e)

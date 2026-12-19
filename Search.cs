@@ -141,7 +141,7 @@ internal static class Search
         var trimmed = input.Trim();
         var raw = Normalize(input);
         if (raw == "")
-            return ActionCatalog.Home.Select(x => new SearchHit(x, 1.0)).ToArray();
+            return UsageHistory.GetHomeSuggestions().Select(x => new SearchHit(x, 1.0)).ToArray();
 
         // 1. Explicit web search prefix ("? query", "g query", "yt query", "wiki query").
         var explicitSearch = WebTools.TryParseExplicitSearch(trimmed);

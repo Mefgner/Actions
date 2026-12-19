@@ -68,19 +68,111 @@ internal static class VoiceCapture
     /// Records one spoken command and returns a normalized 16 kHz mono WAV byte array,
     /// or null if cancelled or only silence was heard.
     /// </summary>
-    public static async Task<byte[]?> RecordUtteranceAsync(CancellationToken token)
+    public static async Task<byte[]?> RecordUtteranceAsync(CancellationToken token, Action<double>? onLevel = null)
     {
-        var report = await RecordDetailedAsync(token, recordRawAll: false).ConfigureAwait(false);
+        var report = await RecordDetailedAsync(token, recordRawAll: false, onLevel: onLevel).ConfigureAwait(false);
         return report.ProcessedWav;
     }
 
     /// <summary>
     /// Detailed capture used by --check-voice diagnostics (optionally retains the entire raw recording).
     /// </summary>
-    public static Task<VoiceCaptureReport> RecordDetailedAsync(CancellationToken token, bool recordRawAll = true) =>
-        Task.Run(() => RecordSync(token, recordRawAll), CancellationToken.None);
+    public static Task<VoiceCaptureReport> RecordDetailedAsync(
+        CancellationToken token,
+        bool recordRawAll = true,
+        Action<double>? onLevel = null) =>
+        Task.Run(() => RecordSync(token, recordRawAll, onLevel), CancellationToken.None);
 
-    static VoiceCaptureReport RecordSync(CancellationToken token, bool recordRawAll)
+    /// <summary>
+    /// Streams normalized 0..1 microphone RMS levels until cancelled (used by SettingsWindow Test Mic).
+    /// </summary>
+    public static Task MonitorLevelAsync(int deviceId, Action<double> onLevel, CancellationToken token) =>
+        Task.Run(() => MonitorSync(deviceId, onLevel, token), CancellationToken.None);
+
+    static void MonitorSync(int deviceId, Action<double> onLevel, CancellationToken token)
+    {
+        var format = new WaveFormatEx
+        {
+            FormatTag = 1,
+            Channels = Channels,
+            SamplesPerSec = SampleRate,
+            AvgBytesPerSec = SampleRate * Channels * (BitsPerSample / 8),
+            BlockAlign = Channels * (BitsPerSample / 8),
+            BitsPerSample = BitsPerSample,
+            ExtraSize = 0
+        };
+
+        var done = new ManualResetEventSlim(false);
+        bool stopping = false;
+        nint hWaveIn = 0;
+        var headers = new GCHandle[BufferCount];
+        var buffers = new GCHandle[BufferCount];
+
+        WaveInProc callback = (nint handle, uint msg, nint instance, nint param1, nint param2) =>
+        {
+            if (msg != WimData || stopping) return;
+            var hdr = Marshal.PtrToStructure<WaveHdr>(param1);
+            int recorded = (int)hdr.BytesRecorded;
+            if (recorded > 0)
+            {
+                var frame = new byte[recorded];
+                Marshal.Copy(hdr.Data, frame, 0, recorded);
+                onLevel(NormalizeDisplayLevel(ComputeRms(frame)));
+            }
+            if (!stopping && !token.IsCancellationRequested)
+                waveInAddBuffer(handle, param1, Marshal.SizeOf<WaveHdr>());
+        };
+
+        var callbackPin = GCHandle.Alloc(callback);
+        try
+        {
+            uint res = waveInOpen(out hWaveIn, deviceId, ref format, callback, 0, CallbackFunction);
+            if (res != 0 && deviceId != -1)
+                res = waveInOpen(out hWaveIn, -1, ref format, callback, 0, CallbackFunction);
+            if (res != 0) return;
+
+            int hdrSize = Marshal.SizeOf<WaveHdr>();
+            for (int i = 0; i < BufferCount; i++)
+            {
+                var buf = new byte[FrameBytes];
+                buffers[i] = GCHandle.Alloc(buf, GCHandleType.Pinned);
+                var hdr = new WaveHdr { Data = buffers[i].AddrOfPinnedObject(), BufferLength = (uint)FrameBytes };
+                headers[i] = GCHandle.Alloc(hdr, GCHandleType.Pinned);
+                nint hdrPtr = headers[i].AddrOfPinnedObject();
+                if (waveInPrepareHeader(hWaveIn, hdrPtr, hdrSize) != 0 || waveInAddBuffer(hWaveIn, hdrPtr, hdrSize) != 0)
+                    return;
+            }
+            if (waveInStart(hWaveIn) != 0) return;
+
+            using var reg = token.Register(() => { stopping = true; done.Set(); });
+            done.Wait();
+        }
+        finally
+        {
+            stopping = true;
+            if (hWaveIn != 0)
+            {
+                waveInStop(hWaveIn);
+                waveInReset(hWaveIn);
+                int hdrSize = Marshal.SizeOf<WaveHdr>();
+                for (int i = 0; i < BufferCount; i++)
+                    if (headers[i].IsAllocated) waveInUnprepareHeader(hWaveIn, headers[i].AddrOfPinnedObject(), hdrSize);
+                waveInClose(hWaveIn);
+            }
+            for (int i = 0; i < BufferCount; i++)
+            {
+                if (headers[i].IsAllocated) headers[i].Free();
+                if (buffers[i].IsAllocated) buffers[i].Free();
+            }
+            callbackPin.Free();
+            done.Dispose();
+        }
+    }
+
+    static double NormalizeDisplayLevel(double rms) =>
+        Math.Clamp(Math.Log10(1.0 + rms / 140.0) / 1.5, 0.0, 1.0);
+
+    static VoiceCaptureReport RecordSync(CancellationToken token, bool recordRawAll, Action<double>? onLevel)
     {
         var format = new WaveFormatEx
         {
@@ -125,6 +217,7 @@ internal static class VoiceCapture
                 rawAll?.Write(frame, 0, frame.Length);
 
                 double rms = ComputeRms(frame);
+                onLevel?.Invoke(NormalizeDisplayLevel(rms));
                 if (rms > peakRms) peakRms = rms;
                 frameCount++;
 

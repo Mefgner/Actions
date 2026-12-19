@@ -24,6 +24,8 @@ internal static class Checks
         string log = Path.Combine(directory, "check.txt");
         try
         {
+            UsageHistory.ClearInMemoryForTest();
+            ThemeManager.Apply("light");
             // 1. Verify English core works standalone with zero language overlays.
             Localization.SetOverlaysForTest([], "en");
             Check(Localization.Ui.Hint == "What to do?", "english core ui");
@@ -122,7 +124,7 @@ internal static class Checks
             Check(ActionCatalog.Home[0].Title == "Downloads" && Localization.Ui.Hint == "What to do?", "back to en ui");
 
             Suggestion? confirmed = null;
-            var palette = new Palette { Execute = item => confirmed = item, ReadVolume = () => 40 };
+            var palette = new Palette { Execute = item => confirmed = item, ReadVolume = () => 40, RecordUsageHistory = false };
             void Snapshot(string name)
             {
                 var root = (FrameworkElement)palette.Content;
@@ -200,6 +202,11 @@ internal static class Checks
             palette.Query.Text = "450 + 15%";
             palette.Refresh();
             Snapshot("calc");
+            ThemeManager.Apply("dark");
+            palette.Query.Text = "";
+            palette.Refresh();
+            Snapshot("dark");
+            ThemeManager.Apply("light");
             Check(Search.FromModel("CLOSE_EDITOR", null) == null, "unsupported command");
             Check(Search.FromModel("SET_AUDIO", 150) == null, "out of range");
             if (integration) CheckModel(palette);

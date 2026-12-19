@@ -2,20 +2,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Actions" Width="628" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
         ShowInTaskbar="False" Topmost="True" AllowsTransparency="True" Background="Transparent"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="#20242F"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="{DynamicResource PrimaryText}"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True"
         PreviewKeyDown="KeyPressed" PreviewTextInput="TextEntered" Deactivated="OnDeactivated">
     <Window.Resources>
         <Style x:Key="Keycap" TargetType="Border">
-            <Setter Property="Background" Value="#F9FAFC"/>
-            <Setter Property="BorderBrush" Value="#DBDFE6"/>
+            <Setter Property="Background" Value="{DynamicResource KeycapBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource KeycapBorder}"/>
             <Setter Property="BorderThickness" Value="1,1,1,1.5"/>
             <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="Height" Value="24"/>
             <Setter Property="MinWidth" Value="28"/>
             <Setter Property="Padding" Value="6,0"/>
-            <Setter Property="TextElement.Foreground" Value="#697183"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource KeycapText}"/>
             <Setter Property="TextElement.FontSize" Value="12"/>
         </Style>
         <Style TargetType="Button">
@@ -29,7 +29,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Hit" Property="Background" Value="#F6F7F9"/>
+                                <Setter TargetName="Hit" Property="Background" Value="{DynamicResource RowHoverBg}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Hit" Property="Opacity" Value=".72"/>
@@ -42,12 +42,12 @@
     </Window.Resources>
     <Grid Margin="22,16,22,28">
         <!-- Shadow lives on an empty sibling so WPF never rasterizes text inside DropShadowEffect. -->
-        <Border Background="#FEFEFF" CornerRadius="21" IsHitTestVisible="False">
+        <Border Background="{DynamicResource SurfaceBg}" CornerRadius="21" IsHitTestVisible="False">
             <Border.Effect>
                 <DropShadowEffect Color="#14213C" BlurRadius="21" ShadowDepth="5" Direction="270" Opacity=".19"/>
             </Border.Effect>
         </Border>
-        <Border x:Name="Surface" Background="#FEFEFF" BorderBrush="#E0E2E9"
+        <Border x:Name="Surface" Background="{DynamicResource SurfaceBg}" BorderBrush="{DynamicResource SurfaceBorder}"
                 BorderThickness="1" CornerRadius="21" Padding="9"
                 RenderOptions.ClearTypeHint="Enabled">
             <StackPanel>
@@ -57,11 +57,11 @@
                 </Grid.ColumnDefinitions>
                 <Image Width="30" Height="30" Source="{StaticResource Mark}" Margin="0,0,14,0"/>
                 <TextBlock Grid.Column="1" x:Name="Hint" Text="What to do?" Margin="3,0" FontSize="21"
-                           VerticalAlignment="Center" Foreground="#89919F" IsHitTestVisible="False"/>
+                           VerticalAlignment="Center" Foreground="{DynamicResource MutedText}" IsHitTestVisible="False"/>
                 <TextBox Grid.Column="1" x:Name="Query" MaxLength="160" AutomationProperties.Name="Command"
                          Background="Transparent" BorderThickness="0" Padding="1,0" FontSize="21"
                          VerticalContentAlignment="Center" CaretBrush="#F35738" SelectionBrush="#FF986D"
-                         Foreground="#1F2330" TextChanged="QueryChanged">
+                         Foreground="{DynamicResource PrimaryText}" TextChanged="QueryChanged">
                     <TextBox.Template>
                         <ControlTemplate TargetType="TextBox">
                             <Border Background="Transparent"><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/></Border>
@@ -69,12 +69,12 @@
                     </TextBox.Template>
                 </TextBox>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="ShortcutHint" Text="Open  Alt + Space" Foreground="#747E90"
+                    <TextBlock x:Name="ShortcutHint" Text="Open  Alt + Space" Foreground="{DynamicResource MutedText}"
                                FontSize="12" Margin="0,0,12,0" VerticalAlignment="Center"/>
                     <Button x:Name="MicButton" Click="MicClick" ToolTip="Voice input (Ctrl+M)" Visibility="Collapsed" Margin="0,0,8,0">
                         <Border x:Name="MicChip" Style="{StaticResource Keycap}" MinWidth="28" Padding="6,0">
                             <Path x:Name="MicGlyph" Width="12" Height="14" Stretch="Uniform"
-                                  Stroke="#697183" StrokeThickness="1.5" StrokeStartLineCap="Round"
+                                  Stroke="{DynamicResource KeycapText}" StrokeThickness="1.5" StrokeStartLineCap="Round"
                                   StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   VerticalAlignment="Center" HorizontalAlignment="Center"
                                   Data="M6,1.5 A2.2,2.2 0 0 1 8.2,3.7 V6.8 A2.2,2.2 0 0 1 3.8,6.8 V3.7 A2.2,2.2 0 0 1 6,1.5 Z M2,6.8 A4,4 0 0 0 10,6.8 M6,10.8 V13 M4,13 H8"/>
@@ -85,7 +85,11 @@
                     </Button>
                 </StackPanel>
             </Grid>
-            <Border x:Name="Rule" Height="1" Background="#ECEEF2" Margin="11,6,11,8"/>
+            <Grid x:Name="VoiceMeterHost" Height="3" Margin="13,0,13,4" Visibility="Collapsed">
+                <Border Background="{DynamicResource RuleColor}" CornerRadius="1.5"/>
+                <Border x:Name="VoiceMeterFill" Width="0" HorizontalAlignment="Left" CornerRadius="1.5" Background="#F35738"/>
+            </Grid>
+            <Border x:Name="Rule" Height="1" Background="{DynamicResource RuleColor}" Margin="11,6,11,8"/>
             <ItemsControl x:Name="Results">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -97,16 +101,17 @@
                                     </Grid.ColumnDefinitions>
                                     <Image Source="{Binding Image}" Width="29" Height="29" Margin="0,0,13,0"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                                        <TextBlock Text="{Binding Item.Title}" FontWeight="Medium" FontSize="16" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock x:Name="SubtitleText" Text="{Binding Item.Subtitle}" Foreground="#727B8E"
+                                        <TextBlock Text="{Binding Item.Title}" Foreground="{DynamicResource PrimaryText}"
+                                                   FontWeight="Medium" FontSize="16" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="SubtitleText" Text="{Binding Item.Subtitle}" Foreground="{DynamicResource MutedText}"
                                                    FontSize="12" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="Kind" Grid.Column="2" Text="{Binding Item.Kind}" Foreground="#727B8E"
+                                    <TextBlock x:Name="Kind" Grid.Column="2" Text="{Binding Item.Kind}" Foreground="{DynamicResource MutedText}"
                                                FontSize="13" VerticalAlignment="Center"/>
                                     <StackPanel x:Name="Action" Grid.Column="2" Orientation="Horizontal" Visibility="Collapsed">
-                                        <TextBlock Text="{Binding Verb}" Foreground="#596276" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                                        <TextBlock Text="{Binding Verb}" Foreground="{DynamicResource SecondaryText}" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
                                         <Border Style="{StaticResource Keycap}">
-                                            <Path Stroke="#596276" StrokeThickness="1.4" StrokeLineJoin="Round"
+                                            <Path Stroke="{DynamicResource SecondaryText}" StrokeThickness="1.4" StrokeLineJoin="Round"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"
                                                   HorizontalAlignment="Center" Data="M12,0 V6 H1 M5,2 L1,6 5,10"/>
                                         </Border>
@@ -119,7 +124,7 @@
                                 <Setter TargetName="SubtitleText" Property="Visibility" Value="Collapsed"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Selected}" Value="True">
-                                <Setter TargetName="Panel" Property="Background" Value="#EEF1F7"/>
+                                <Setter TargetName="Panel" Property="Background" Value="{DynamicResource RowSelectedBg}"/>
                                 <Setter TargetName="Kind" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="Action" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
@@ -133,14 +138,14 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="EditHint" MinWidth="78" Text="Tab  ·  ← →" FontSize="12.5" Foreground="#687186" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="EditHint" MinWidth="78" Text="Tab  ·  ← →" FontSize="12.5" Foreground="{DynamicResource MutedText}" VerticalAlignment="Center"/>
                     <Slider Grid.Column="1" x:Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
                             IsMoveToPointEnabled="True" Focusable="False" Margin="14,0,12,0" Height="32"
                             AutomationProperties.Name="Volume" ValueChanged="VolumeChanged" PreviewMouseLeftButtonDown="StartAdjusting">
                         <Slider.Template>
                             <ControlTemplate TargetType="Slider">
                                 <Grid Background="Transparent">
-                                    <Border Background="#E6E9F0" Height="5" CornerRadius="3"/>
+                                    <Border Background="{DynamicResource SliderTrackBg}" Height="5" CornerRadius="3"/>
                                     <Track x:Name="PART_Track">
                                         <Track.DecreaseRepeatButton>
                                             <RepeatButton Focusable="False">
@@ -166,10 +171,10 @@
                         </Slider.Template>
                     </Slider>
                     <TextBlock x:Name="Level" Grid.Column="2" Width="54" TextAlignment="Right" FontWeight="SemiBold"
-                               Foreground="#6744D4" VerticalAlignment="Center"/>
+                               Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
                 </Grid>
             </Border>
-            <TextBlock x:Name="Error" Visibility="Collapsed" Foreground="#B23F2B" Margin="14,8" FontSize="13"/>
+            <TextBlock x:Name="Error" Visibility="Collapsed" Foreground="{DynamicResource ErrorText}" Margin="14,8" FontSize="13"/>
         </StackPanel>
         </Border>
     </Grid>
