@@ -55,6 +55,7 @@ What **Actions Setup** does:
 - Search the web with `? query`, `g query`, `yt query`, `wiki query`, or simply type any free-form query — configure your default search engine (Google, DuckDuckGo, Bing, Perplexity, YouTube, Wikipedia) in **Settings...** from the tray menu (or type `actions settings`).
 - Try built-in actions (`browser`, `open downloads`, `calculator`, `notepad`, `task manager`, `lock pc`, `dark mode`, `clean clipboard`, `settings`, `microphone`, `mute sound`) or launch any installed Start Menu app by name.
 - Try natural-language phrasing (`show my downloaded files`, `set speaker volume to 45 percent`, `хочу что-нибудь записать`) or voice input (`Alt + Space` auto-listens when installed, or `Ctrl + M`).
+- Choose **Auto**, **Russian**, or **English** under **Settings → Speech language**. The **UI Language** setting controls the interface.
 
 ## Search & Local ML Worker
 

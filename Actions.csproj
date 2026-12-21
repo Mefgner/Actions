@@ -10,7 +10,7 @@
     <!-- WPF initializes DPI awareness from the manifest before the WinForms tray icon exists. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <NuGetAudit>false</NuGetAudit>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Installer\**;dist\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Installer\**;ParakeetWorker\**;dist\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="locales\*.json" CopyToOutputDirectory="PreserveNewest" />

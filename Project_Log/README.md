@@ -8,8 +8,11 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-22 · Implemented.** [Parakeet hints and voice comparison tools](models.md#2026-12-22--voice-comparison-tools).
+- **2026-12-21 · Accepted.** [Voice accuracy comes first](models.md#2026-12-21--voice-accuracy-first). Vocabulary hints look promising with Parakeet.
 - **2026-12-21 · Accepted.** [Keep Actions self-contained and track unfinished work](architecture.md#2026-12-21--self-contained-repository).
 - **2026-12-21 · Implemented.** [Graphite interface, file shelf and double left Alt](product.md#milestones).
+- **2026-12-21 · Accepted.** [Trial NVIDIA Parakeet beside Whisper in the installed app](models.md#2026-12-21--voice-engine-trial).
 - **2026-12-21 · Adopted.** [Record decisions during discussion and track milestones by topic](architecture.md). See [log maintenance](../AGENTS.md#3-project-log).
 - **2026-12-21 · Confirmed.** [Migration scope and RuBERT exclusion](models.md#migration-scope).
 

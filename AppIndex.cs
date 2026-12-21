@@ -14,7 +14,7 @@ internal sealed record IndexedApp(string Name, string NormalizedName, string Sho
 /// </summary>
 internal static class AppIndex
 {
-    static readonly string[] ExcludedTerms = ["uninstall", "удалить", "readme", "help", "manual", "license", "documentation", "website"];
+    static readonly string[] ExcludedTerms = ["uninstall", "удалить", "деинсталлировать", "readme", "help", "manual", "license", "documentation", "website"];
     static volatile IndexedApp[] apps = [];
 
     public static IndexedApp[] All => apps;

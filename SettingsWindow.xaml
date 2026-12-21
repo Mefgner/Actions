@@ -120,7 +120,7 @@
 
             <Border x:Name="VoiceCard" Style="{StaticResource Card}" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Text="Voice Input (Offline Whisper)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,8"/>
+                    <TextBlock Text="Voice Input (Offline)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,8"/>
                     <CheckBox x:Name="AutoListenBox" Content="Auto-listen when Actions opens" Margin="0,0,0,10"
                               Foreground="{DynamicResource PrimaryText}" Checked="AutoListenChanged" Unchecked="AutoListenChanged"/>
                     <Grid>
@@ -129,6 +129,10 @@
                             <ColumnDefinition/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="10"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="10"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="10"/>
                             <RowDefinition Height="Auto"/>
@@ -146,8 +150,25 @@
                             <Border x:Name="MicMeterFill" Width="0" HorizontalAlignment="Left" CornerRadius="4" Background="#6744EB"/>
                         </Grid>
 
-                        <TextBlock x:Name="VoiceModelLabel" Grid.Row="4" Text="Whisper Model" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
-                        <ComboBox Grid.Row="4" Grid.Column="1" x:Name="VoiceModelBox" Padding="8,5" SelectionChanged="VoiceModelChanged"/>
+                        <TextBlock x:Name="SpeechEngineLabel" Grid.Row="4" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                        <ComboBox x:Name="SpeechEngineBox" Grid.Row="4" Grid.Column="1" Padding="8,5"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=SpeechEngineLabel}"
+                                  SelectedValuePath="Tag" SelectionChanged="SpeechEngineChanged">
+                            <ComboBoxItem x:Name="WhisperSpeechEngine" Tag="whisper" Content="Whisper"/>
+                            <ComboBoxItem x:Name="ParakeetSpeechEngine" Tag="parakeet" Content="Parakeet"/>
+                        </ComboBox>
+
+                        <TextBlock x:Name="VoiceModelLabel" Grid.Row="6" Text="Whisper Model" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                        <ComboBox Grid.Row="6" Grid.Column="1" x:Name="VoiceModelBox" Padding="8,5" SelectionChanged="VoiceModelChanged"/>
+
+                        <TextBlock x:Name="SpeechLanguageLabel" Grid.Row="8" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                        <ComboBox x:Name="SpeechLanguageBox" Grid.Row="8" Grid.Column="1" Padding="8,5"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=SpeechLanguageLabel}"
+                                  SelectedValuePath="Tag" SelectionChanged="SpeechLanguageChanged">
+                            <ComboBoxItem x:Name="AutoSpeechLanguage" Tag="auto"/>
+                            <ComboBoxItem x:Name="RussianSpeechLanguage" Tag="ru"/>
+                            <ComboBoxItem x:Name="EnglishSpeechLanguage" Tag="en"/>
+                        </ComboBox>
                     </Grid>
                 </StackPanel>
             </Border>

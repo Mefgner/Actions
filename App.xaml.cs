@@ -28,7 +28,7 @@ public partial class App : Application
     ShortcutPreset activeShortcut = ShortcutPresets.Default;
     HwndSourceHook? shortcutHook;
     LocalModel? model;
-    LocalWhisper? whisper;
+    LocalVoiceInput? voice;
     Palette? palette;
     SettingsWindow? settingsWindow;
 
@@ -54,6 +54,33 @@ public partial class App : Application
         if (e.Args is ["--check-voice", var voiceDir])
         {
             Shutdown(VoiceDiagnostics.Run(Path.GetFullPath(voiceDir)));
+            return;
+        }
+        if (e.Args is ["--check-voice", var replayDir, var wavFile])
+        {
+            Shutdown(VoiceDiagnostics.Run(Path.GetFullPath(replayDir), Path.GetFullPath(wavFile)));
+            return;
+        }
+        if (e.Args is ["--check-voice-set", var setDir, ..] && e.Args.Length <= 3)
+        {
+            Shutdown(VoiceComparison.Run(Path.GetFullPath(setDir), e.Args.ElementAtOrDefault(2)));
+            return;
+        }
+        if (e.Args is ["--check-voice-engines", var engineDir, var engineWav])
+        {
+            Shutdown(VoiceComparison.CheckEngines(Path.GetFullPath(engineDir), Path.GetFullPath(engineWav)));
+            return;
+        }
+        if (e.Args is ["--check-voice-streams", var streamDir])
+        {
+            Shutdown(VoiceComparison.CheckStreams(Path.GetFullPath(streamDir)));
+            return;
+        }
+        if (e.Args is ["--record-voice", var recordDir, ..] && e.Args.Length <= 3)
+        {
+            MainWindow = new VoiceRecorder(Path.GetFullPath(recordDir), VoiceComparison.LoadPhrases(e.Args.ElementAtOrDefault(2)));
+            MainWindow.Closed += (_, _) => Shutdown();
+            MainWindow.Show();
             return;
         }
         if (e.Args.Contains("--quit", StringComparer.OrdinalIgnoreCase))
@@ -89,17 +116,17 @@ public partial class App : Application
         quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitSignalName);
 
         model = new LocalModel();
-        whisper = new LocalWhisper();
+        voice = new LocalVoiceInput();
         AppIndex.RefreshAsync();
         WindowsActions.OnOpenSettings = () => Dispatcher.BeginInvoke(ShowSettings);
         palette = new Palette
         {
             Predict = model.Predict,
             OnPresent = model.WarmUp,
-            Transcribe = whisper.TranscribeAsync,
-            WarmUpVoice = whisper.WarmUp,
+            Transcribe = voice.TranscribeAsync,
+            WarmUpVoice = voice.WarmUp,
             IsAutoListenEnabled = Localization.LoadAutoListen,
-            VoiceAvailable = whisper.IsAvailable
+            VoiceAvailable = voice.IsAvailable
         };
         MainWindow = palette;
         palette.Closed += (_, _) => Shutdown();
@@ -266,7 +293,7 @@ public partial class App : Application
         };
         menu.Items.Add(startupItem);
 
-        if (whisper is { IsAvailable: true })
+        if (voice is { IsAvailable: true } input)
         {
             var autoListenItem = new Forms.ToolStripMenuItem(ui.TrayAutoListen)
             {
@@ -280,7 +307,8 @@ public partial class App : Application
             };
             menu.Items.Add(autoListenItem);
 
-            if (whisper.AvailableModels.Count > 1)
+            var whisper = input.Whisper;
+            if (!input.UsesParakeet && whisper.AvailableModels.Count > 1)
             {
                 var voiceMenu = new Forms.ToolStripMenuItem(ui.TrayVoiceModel);
                 foreach (var vm in whisper.AvailableModels)
@@ -346,7 +374,7 @@ public partial class App : Application
             settingsWindow.Activate();
             return;
         }
-        settingsWindow = new SettingsWindow(activeShortcut, SwitchShortcut, whisper, RebuildTray, doubleAltEnabled, SetDoubleAltEnabled);
+        settingsWindow = new SettingsWindow(activeShortcut, SwitchShortcut, voice, RebuildTray, doubleAltEnabled, SetDoubleAltEnabled);
         settingsWindow.Closed += (_, _) => settingsWindow = null;
         settingsWindow.Show();
         settingsWindow.Activate();
@@ -410,7 +438,7 @@ public partial class App : Application
         Localization.LanguageChanged -= RebuildTray;
         if (registered && !activeShortcut.IsDoubleAltOnly) UnregisterHotKey(handle, Shortcut);
         if (doubleAltEnabled) RegisterRawKeyboard(0);
-        whisper?.Dispose();
+        voice?.Dispose();
         model?.Dispose();
         subscription?.Unregister(null);
         quitSubscription?.Unregister(null);

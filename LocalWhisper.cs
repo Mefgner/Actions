@@ -14,10 +14,9 @@ using System.Threading.Tasks;
 namespace Actions;
 
 internal sealed record WhisperModelInfo(string Id, string Label, string Path);
-internal sealed record WhisperResult(string? Text, string? RawJson, long ElapsedMs, string? Error = null);
 
 /// <summary>
-/// Manages local CPU whisper-server.exe (multilingual, auto language detect) with 3-min idle unload (0 MB idle RAM).
+/// Manages local multilingual CPU speech recognition with configurable language and a 3-minute idle unload.
 /// Gracefully stays inactive when voice input is not installed.
 /// </summary>
 internal sealed class LocalWhisper : IDisposable
@@ -36,8 +35,11 @@ internal sealed class LocalWhisper : IDisposable
     bool stopped;
     WhisperModelInfo? activeModel;
 
-    public LocalWhisper(TimeSpan? idleTimeout = null)
+    readonly string? modelOverride;
+
+    public LocalWhisper(TimeSpan? idleTimeout = null, string? modelOverride = null)
     {
+        this.modelOverride = modelOverride;
         this.idleTimeout = idleTimeout ?? TimeSpan.FromMinutes(3);
         idleTimer = new Timer(_ => UnloadIfIdle(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         RefreshModels();
@@ -47,6 +49,7 @@ internal sealed class LocalWhisper : IDisposable
     public string? ServerExePath { get; private set; }
     public IReadOnlyList<WhisperModelInfo> AvailableModels { get; private set; } = [];
     public WhisperModelInfo? ActiveModel => activeModel;
+    internal int? ProcessId => server?.Id;
     public bool IsAvailable => ServerExePath != null && activeModel != null;
 
     public void RefreshModels()
@@ -77,7 +80,7 @@ internal sealed class LocalWhisper : IDisposable
         }
         AvailableModels = found;
 
-        var preferred = Localization.LoadVoiceModel();
+        var preferred = modelOverride ?? Localization.LoadVoiceModel();
         activeModel = found.FirstOrDefault(m => m.Id.Equals(preferred, StringComparison.OrdinalIgnoreCase))
             ?? found.FirstOrDefault(m => m.Id == "base")
             ?? found.FirstOrDefault();
@@ -89,13 +92,15 @@ internal sealed class LocalWhisper : IDisposable
         if (chosen == null || chosen.Path == activeModel?.Path) return;
         activeModel = chosen;
         Localization.SaveVoiceModel(chosen.Id);
-        _ = Task.Run(() =>
-        {
-            gate.Wait();
-            try { StopServer(); }
-            finally { gate.Release(); }
-        });
+        Unload();
     }
+
+    internal void Unload() => _ = Task.Run(async () =>
+    {
+        await gate.WaitAsync().ConfigureAwait(false);
+        try { StopServer(); }
+        finally { gate.Release(); }
+    });
 
     public void WarmUp()
     {
@@ -114,27 +119,21 @@ internal sealed class LocalWhisper : IDisposable
         });
     }
 
-    public async Task<string?> TranscribeAsync(byte[] wavBytes, CancellationToken token)
-    {
-        var result = await TranscribeDetailedAsync(wavBytes, token).ConfigureAwait(false);
-        return result.Text;
-    }
-
-    public async Task<WhisperResult> TranscribeDetailedAsync(byte[] wavBytes, CancellationToken token)
+    public async Task<SpeechResult> TranscribeDetailedAsync(byte[] wavBytes, CancellationToken token)
     {
         var sw = Stopwatch.StartNew();
         if (stopped || !IsAvailable)
-            return new WhisperResult(null, null, 0, "Whisper engine or model not installed.");
+            return new SpeechResult(null, null, 0, "Whisper engine or model not installed.");
         if (wavBytes.Length < 100)
-            return new WhisperResult(null, null, 0, "Audio buffer too short.");
+            return new SpeechResult(null, null, 0, "Audio buffer too short.");
 
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             if (stopped || token.IsCancellationRequested || !IsAvailable)
-                return new WhisperResult(null, null, sw.ElapsedMilliseconds, "Cancelled.");
+                return new SpeechResult(null, null, sw.ElapsedMilliseconds, "Cancelled.");
             if (!await EnsureServerAsync(token).ConfigureAwait(false))
-                return new WhisperResult(null, null, sw.ElapsedMilliseconds, "whisper-server.exe failed to start.");
+                return new SpeechResult(null, null, sw.ElapsedMilliseconds, "whisper-server.exe failed to start.");
 
             TouchIdleTimer();
             using var form = new MultipartFormDataContent();
@@ -143,24 +142,25 @@ internal sealed class LocalWhisper : IDisposable
             form.Add(audio, "file", "audio.wav");
             form.Add(new StringContent("json"), "response_format");
             form.Add(new StringContent("0.0"), "temperature");
+            form.Add(new StringContent(Localization.LoadSpeechLanguage()), "language");
 
             using var resp = await http.PostAsync($"http://127.0.0.1:{port}/inference", form, token).ConfigureAwait(false);
             var body = await resp.Content.ReadAsStringAsync(token).ConfigureAwait(false);
             TouchIdleTimer();
             if (!resp.IsSuccessStatusCode)
-                return new WhisperResult(null, body, sw.ElapsedMilliseconds, $"HTTP {(int)resp.StatusCode}");
+                return new SpeechResult(null, body, sw.ElapsedMilliseconds, $"HTTP {(int)resp.StatusCode}");
 
             using var doc = JsonDocument.Parse(body);
             string? cleaned = doc.RootElement.TryGetProperty("text", out var textProp) && textProp.GetString() is string raw
                 ? CleanTranscript(raw)
                 : null;
-            return new WhisperResult(cleaned, body, sw.ElapsedMilliseconds);
+            return new SpeechResult(cleaned, body, sw.ElapsedMilliseconds);
         }
         catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or IOException or JsonException)
         {
             if (ex is not OperationCanceledException)
                 StopServer();
-            return new WhisperResult(null, null, sw.ElapsedMilliseconds, ex.Message);
+            return new SpeechResult(null, null, sw.ElapsedMilliseconds, ex.Message);
         }
         finally
         {
@@ -317,7 +317,8 @@ internal sealed class LocalWhisper : IDisposable
         stopped = true;
         idleTimer.Dispose();
         http.Dispose();
-        if (!gate.Wait(0)) return;
+        // Disposing the client aborts a running request. Wait for it, or the server outlives the app.
+        if (!gate.Wait(TimeSpan.FromSeconds(2))) return;
         try { StopServer(); }
         finally { gate.Release(); }
     }

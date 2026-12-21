@@ -63,6 +63,9 @@ internal static class RecentFiles
         ".webm", ".mkv", ".zip", ".7z", ".rar"
     };
 
+    /// <summary>File types as people say them, such as PDF.</summary>
+    internal static IEnumerable<string> FileTypes => Extensions.Select(e => e[1..].ToUpperInvariant());
+
     static readonly HashSet<string> VisualMediaExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".heic",

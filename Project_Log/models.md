@@ -2,9 +2,26 @@
 
 [Project log](README.md) · [Current runtime and measurements](../ML.md)
 
+## 2026-12-22 · Voice comparison tools
+
+- **Implemented · Vocabulary hints in the app.** Parakeet receives installed app names and file types and uses beam search. With about 70 hints, seven recordings changed only in `bdf` to `PDF` and `zip` to `ZIP`. Sixteen synthetic English phrases did not change. One character unknown to the model made the library ignore the whole list, so the worker removes such characters.
+- **Implemented · Comparison by action.** The [voice tools](../ADDING_FEATURES.md#voice-comparison) record a phrase list and compare both engines by the suggested action. Engine switching, closing during recognition, idle unloading and quitting pass automated checks.
+- **Finding · Microphone processing.** The user runs noise suppression in Windows, likely Voice Clarity. In a silent room 73% of samples from the current microphone path were zero, against 1% in WASAPI raw mode. Whether raw audio improves recognition is an [open question](../OPEN_QUESTIONS.md).
+- **Finding · Smoke set.** On seven Telegram voice messages both engines led to the same actions. Those clips do not decide the engine.
+
+## 2026-12-21 · Voice accuracy first
+
+- **Accepted · Priority.** Voice recognition must be reliable. Modest accuracy is tolerable in the experimental planner but not in voice input, because every later step depends on the transcript.
+- **Research · Vocabulary hints.** Seven user recordings, compared outside the app. With hints and beam search, Parakeet corrected `bdf` to `PDF` and kept its other transcripts. Whisper Small gained `PDF` but misheard other words. Qwen3-ASR 0.6B gained `Steam` but misheard a calculator request. No engine produced `ChatGPT` exactly. The sample is too small to choose a default engine.
+
 ## 2026-12-21 · Model origin
 
 **Rejected · Russian-developed models.** Exclude them, and models fine-tuned or distilled from them, for every purpose. This is the user's choice on principle, so accuracy or speed does not reopen it. It extends the earlier RuBERT and speech exclusions. Russian-language support is unaffected.
+
+## 2026-12-21 · Voice engine trial
+
+- **Accepted · Optional Parakeet.** Try NVIDIA Parakeet TDT 0.6B v3 beside Whisper in the installed app. Send its transcript through the existing search and intent pipeline. Judge the suggested action on real commands with app names and numeric parameters.
+- **Rejected · Russian-developed speech models.** Exclude them from this voice trial.
 
 ## Migration scope
 
@@ -25,5 +42,5 @@ Recorded on 2026-12-21.
 
 ## Inherited · Voice
 
-- Use local `whisper.cpp` as the default engine. The native backend reduced packaging and memory costs compared with the Python alternatives tested. Drop Whisper Tiny because Russian and mixed-language recognition failed live tests. Offer Base by default, Small for higher accuracy and a voice-free install.
+- Use local `whisper.cpp` as the default engine. [Parakeet](#2026-12-21--voice-engine-trial) remains an optional trial. The native backend reduced packaging and memory costs compared with the Python alternatives tested. Drop Whisper Tiny because Russian and mixed-language recognition failed live tests. Offer Base by default, Small for higher accuracy and a voice-free install.
 - Listen on palette opening when enabled. Keep speech language independent of the UI. Provide microphone selection, a live test meter and capture diagnostics for quiet devices. Apply the same idle unloading policy as the intent worker.

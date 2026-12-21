@@ -25,6 +25,8 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 | `Palette.xaml.cs` | Keyboard handling, focus restore, debounce, parameter editor | Only for new interaction mechanics |
 | `LocalModel.cs` | Python worker lifecycle, warm-up, 3-min idle unload | Rarely — protocol or timeout changes |
 | `VoiceCapture.cs` + `LocalWhisper.cs` + `VoiceDiagnostics.cs` | Optional offline Whisper voice input (WinMM capture + `whisper-server.exe` + `--check-voice`) | Only when changing voice UX or ASR runtime |
+| `LocalVoiceInput.cs`, `LocalParakeet.cs`, `ParakeetWorker/` | Engine choice and the optional Parakeet worker with vocabulary hints | Changing the engine switch or the worker protocol |
+| `VoiceComparison.cs`, `VoiceRecorder.cs`, `RawVoiceCapture.cs`, `tests/voice-phrases.json` | [Voice comparison](#voice-comparison) tools | Testing speech engines or capture |
 | `UsageHistory.cs` | Frecency top-3 home ranking & `↑` query recall (`history.json`) | Rarely |
 | `ThemeManager.cs` | `System (Auto)` / `Light` / `Dark` dynamic WPF brush palette | When adding themed UI colors |
 | `ShortcutPresets.cs` | Global hotkey presets (`Alt+Space`, `Ctrl+Space`, `Ctrl+Alt+Space`) & fallback order | Rarely |
@@ -185,6 +187,24 @@ When no running Actions instance is open in the tray, also run:
 .\bin\Release\net10.0-windows\Actions.exe --check-window .check\window.txt
 Get-Content .\.check\window.txt
 ```
+
+### Voice comparison
+
+Run these when voice input changes. They need both engines in `.voice` and never save the engine setting.
+
+```powershell
+# Record tests/voice-phrases.json through the current and raw microphone paths
+.\bin\Release\net10.0-windows\Actions.exe --record-voice .check\voice-set
+# Compare engines, audio streams and automatic stop. Takes several minutes for 60 phrases
+.\bin\Release\net10.0-windows\Actions.exe --check-voice-set .check\voice-set | Out-Null
+Get-Content .\.check\voice-set\comparison.md -Encoding utf8
+# Switching, cancellation, idle unloading and quitting, using one recording
+.\bin\Release\net10.0-windows\Actions.exe --check-voice-engines .check <wav> | Out-Null
+# Levels of both microphone paths, without keeping audio
+.\bin\Release\net10.0-windows\Actions.exe --check-voice-streams .check | Out-Null
+```
+
+After changing `ParakeetWorker`, build it and copy its `Actions.ParakeetWorker.*` output to `.voice\parakeet`.
 
 A task is complete only when:
 - `dotnet build -c Release` succeeds with `0 Warning(s)` and `0 Error(s)`.

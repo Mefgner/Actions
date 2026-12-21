@@ -8,24 +8,30 @@ namespace Actions;
 public partial class SettingsWindow : Window
 {
     readonly Action<ShortcutPreset> switchShortcut;
-    readonly LocalWhisper? whisper;
+    readonly LocalVoiceInput? voice;
     readonly Action refreshTray;
     CancellationTokenSource? micTestCts;
     bool loading = true;
 
     readonly Func<bool, bool> setDoubleAltEnabled;
 
-    internal SettingsWindow(ShortcutPreset currentShortcut, Action<ShortcutPreset> switchShortcut, LocalWhisper? whisper,
+    internal SettingsWindow(ShortcutPreset currentShortcut, Action<ShortcutPreset> switchShortcut, LocalVoiceInput? voice,
         Action refreshTray, bool doubleAltEnabled, Func<bool, bool> setDoubleAltEnabled)
     {
         this.switchShortcut = switchShortcut;
-        this.whisper = whisper;
+        this.voice = voice;
         this.refreshTray = refreshTray;
         this.setDoubleAltEnabled = setDoubleAltEnabled;
         InitializeComponent();
         DisplayShortcut(currentShortcut, doubleAltEnabled);
+        ApplySpeechLabels();
         LoadValues();
-        Closed += (_, _) => StopMicTest();
+        Localization.LanguageChanged += ApplySpeechLabels;
+        Closed += (_, _) =>
+        {
+            Localization.LanguageChanged -= ApplySpeechLabels;
+            StopMicTest();
+        };
         loading = false;
     }
 
@@ -105,7 +111,7 @@ public partial class SettingsWindow : Window
 
         StartupBox.IsChecked = StartupManager.IsStartupEnabled();
 
-        if (whisper is { IsAvailable: true })
+        if (voice is { IsAvailable: true })
         {
             VoiceCard.Visibility = Visibility.Visible;
             AutoListenBox.IsChecked = Localization.LoadAutoListen();
@@ -125,6 +131,7 @@ public partial class SettingsWindow : Window
             if (MicBox.SelectedItem == null) MicBox.SelectedItem = defItem;
 
             VoiceModelBox.Items.Clear();
+            var whisper = voice.Whisper;
             foreach (var m in whisper.AvailableModels)
             {
                 var item = new ComboBoxItem { Content = m.Label, Tag = m.Id };
@@ -132,7 +139,7 @@ public partial class SettingsWindow : Window
                 if (whisper.ActiveModel?.Id.Equals(m.Id, StringComparison.OrdinalIgnoreCase) == true)
                     VoiceModelBox.SelectedItem = item;
             }
-            VoiceModelBox.IsEnabled = whisper.AvailableModels.Count > 1;
+            DisplaySpeechEngine();
         }
     }
 
@@ -189,6 +196,44 @@ public partial class SettingsWindow : Window
         refreshTray();
     }
 
+    void ApplySpeechLabels()
+    {
+        var ui = Localization.Ui;
+        SpeechEngineLabel.Text = ui.SpeechEngine;
+        SpeechLanguageLabel.Text = ui.SpeechLanguage;
+        AutoSpeechLanguage.Content = ui.SpeechLanguageAuto;
+        RussianSpeechLanguage.Content = ui.SpeechLanguageRussian;
+        EnglishSpeechLanguage.Content = ui.SpeechLanguageEnglish;
+    }
+
+    void DisplaySpeechEngine()
+    {
+        if (voice == null) return;
+        WhisperSpeechEngine.IsEnabled = voice.Whisper.IsAvailable;
+        ParakeetSpeechEngine.IsEnabled = voice.ParakeetAvailable;
+        SpeechEngineBox.SelectedValue = voice.Engine;
+        VoiceModelBox.IsEnabled = !voice.UsesParakeet && voice.Whisper.AvailableModels.Count > 1;
+        SpeechLanguageBox.IsEnabled = !voice.UsesParakeet;
+        SpeechLanguageBox.SelectedValue = voice.UsesParakeet ? "auto" : Localization.LoadSpeechLanguage();
+    }
+
+    void SpeechEngineChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || voice == null || SpeechEngineBox.SelectedItem is not ComboBoxItem { Tag: string engine })
+            return;
+        voice.SetEngine(engine);
+        loading = true;
+        DisplaySpeechEngine();
+        loading = false;
+        refreshTray();
+    }
+
+    void SpeechLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!loading && SpeechLanguageBox.SelectedItem is ComboBoxItem { Tag: string language })
+            Localization.SaveSpeechLanguage(language);
+    }
+
     void MicChanged(object sender, SelectionChangedEventArgs e)
     {
         if (loading) return;
@@ -238,10 +283,10 @@ public partial class SettingsWindow : Window
 
     void VoiceModelChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (loading || whisper == null) return;
+        if (loading || voice == null) return;
         if (VoiceModelBox.SelectedItem is ComboBoxItem { Tag: string id })
         {
-            whisper.SetModel(id);
+            voice.Whisper.SetModel(id);
             refreshTray();
         }
     }

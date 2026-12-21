@@ -20,6 +20,11 @@ internal sealed record UiStrings(
     string TrayStartWithWindows,
     string TrayAutoListen,
     string TrayVoiceModel,
+    string SpeechEngine,
+    string SpeechLanguage,
+    string SpeechLanguageAuto,
+    string SpeechLanguageRussian,
+    string SpeechLanguageEnglish,
     string TrayShortcut,
     string DoubleAlt,
     string DoubleAltOnly,
@@ -115,6 +120,11 @@ internal static class Localization
         TrayStartWithWindows: "Start with Windows",
         TrayAutoListen: "Auto-listen on open",
         TrayVoiceModel: "Voice model",
+        SpeechEngine: "Speech engine",
+        SpeechLanguage: "Speech language",
+        SpeechLanguageAuto: "Auto",
+        SpeechLanguageRussian: "Russian",
+        SpeechLanguageEnglish: "English",
         TrayShortcut: "Shortcut",
         DoubleAlt: "Also open with a double tap of left Alt",
         DoubleAltOnly: "Double left Alt only",
@@ -200,6 +210,11 @@ internal static class Localization
                 TrayStartWithWindows: u.TrayStartWithWindows ?? EnglishUi.TrayStartWithWindows,
                 TrayAutoListen: u.TrayAutoListen ?? EnglishUi.TrayAutoListen,
                 TrayVoiceModel: u.TrayVoiceModel ?? EnglishUi.TrayVoiceModel,
+                SpeechEngine: u.SpeechEngine ?? EnglishUi.SpeechEngine,
+                SpeechLanguage: u.SpeechLanguage ?? EnglishUi.SpeechLanguage,
+                SpeechLanguageAuto: u.SpeechLanguageAuto ?? EnglishUi.SpeechLanguageAuto,
+                SpeechLanguageRussian: u.SpeechLanguageRussian ?? EnglishUi.SpeechLanguageRussian,
+                SpeechLanguageEnglish: u.SpeechLanguageEnglish ?? EnglishUi.SpeechLanguageEnglish,
                 TrayShortcut: u.TrayShortcut ?? EnglishUi.TrayShortcut,
                 DoubleAlt: u.DoubleAlt ?? EnglishUi.DoubleAlt,
                 DoubleAltOnly: u.DoubleAltOnly ?? EnglishUi.DoubleAltOnly,
@@ -385,6 +400,18 @@ internal static class Localization
     public static string LoadVoiceModel() => ReadSetting("voiceModel") ?? "base";
 
     public static void SaveVoiceModel(string modelId) => WriteSetting("voiceModel", modelId);
+
+    public static string LoadSpeechEngine() => ReadSetting("speechEngine") == "parakeet" ? "parakeet" : "whisper";
+
+    public static void SaveSpeechEngine(string engine) => WriteSetting("speechEngine", engine);
+
+    public static string LoadSpeechLanguage()
+    {
+        var language = ReadSetting("speechLanguage");
+        return language is "ru" or "en" ? language : "auto";
+    }
+
+    public static void SaveSpeechLanguage(string language) => WriteSetting("speechLanguage", language);
 
     public static string LoadSearchEngine() => ReadSetting("searchEngine") ?? WebTools.DefaultEngineId;
 

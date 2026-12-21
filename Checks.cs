@@ -152,6 +152,27 @@ internal static class Checks
             Check(LocalWhisper.CleanTranscript("  [BLANK_AUDIO]  ") == null, "whisper ignore blank");
             Check(LocalWhisper.CleanTranscript(" (music) Volume 35. ") == "Volume 35", "whisper clean transcript");
             Check(VoiceCapture.BuildWav(new byte[3200]).Length == 3244, "wav header length");
+            Check(VoiceCapture.ReadPcm(VoiceCapture.BuildWav(new byte[3200])).Length == 3200, "wav round trip");
+            static byte[] Tone(double seconds, short level) => Enumerable.Range(0, (int)(seconds * 16000))
+                .SelectMany(i => BitConverter.GetBytes((short)(i / 20 % 2 == 0 ? level : -level))).ToArray();
+            byte[] pausedSpeech = [.. Tone(.6, 5), .. Tone(1, 4000), .. Tone(1.2, 5), .. Tone(1, 4000), .. Tone(1, 5)];
+            var cut = VoiceCapture.Replay(VoiceCapture.BuildWav(pausedSpeech));
+            Check(cut.SpeechDetected && cut.TotalFrames is >= 36 and <= 39, "capture stops after a long pause");
+            Check(!VoiceCapture.Replay(VoiceCapture.BuildWav(Tone(7, 5))).SpeechDetected, "capture ignores silence");
+
+            // Vocabulary hints and the voice phrase list
+            AppIndex.SetForTest("Steam", "IDLE (Python 3.14)", "Windows PowerShell 5.1", "Notepad++");
+            var hints = LocalParakeet.Hints();
+            Check(hints.Take(4).SequenceEqual(["Steam", "IDLE", "Windows PowerShell", "Notepad++"]) && hints.Contains("PDF"), "speech hints");
+            AppIndex.SetForTest();
+            if (Localization.ProjectRoot() != null)
+            {
+                var spoken = VoiceComparison.LoadPhrases();
+                Check(spoken.Select(p => p.Id).Distinct().Count() == spoken.Length
+                    && spoken.All(p => p.Expect == null || Enum.TryParse<Command>(p.Expect, out _)), "voice phrase list");
+                Check(VoiceComparison.Matches(spoken.First(p => p.Percent == 35), Search.FindScored("громкость 35"))
+                    && !VoiceComparison.Matches(spoken.First(p => p.Percent == 35), Search.FindScored("громкость 45")), "voice outcome compares parameters");
+            }
             var quietPcm = new byte[4];
             quietPcm[0] = 0xD0; quietPcm[1] = 0x07; // +2000 sample
             var (normPcm, peakIn, gain) = VoiceCapture.NormalizePcm(quietPcm);
@@ -167,14 +188,15 @@ internal static class Checks
 
             Suggestion? confirmed = null;
             var palette = new Palette { Execute = item => confirmed = item, ReadVolume = () => 40, RecordUsageHistory = false };
-            void Snapshot(string name, bool transparent = false)
+            void Snapshot(string name, bool transparent = false, Window? window = null)
             {
-                var root = (FrameworkElement)palette.Content;
-                root.Width = palette.Width - root.Margin.Left - root.Margin.Right;
-                root.Measure(new Size(palette.Width, double.PositiveInfinity));
-                root.Arrange(new Rect(0, 0, palette.Width, root.DesiredSize.Height));
+                window ??= palette;
+                var root = (FrameworkElement)window.Content;
+                root.Width = window.Width - root.Margin.Left - root.Margin.Right;
+                root.Measure(new Size(window.Width, double.PositiveInfinity));
+                root.Arrange(new Rect(0, 0, window.Width, root.DesiredSize.Height));
                 root.UpdateLayout();
-                var bitmap = new RenderTargetBitmap((int)palette.Width, (int)Math.Ceiling(root.DesiredSize.Height), 96, 96, PixelFormats.Pbgra32);
+                var bitmap = new RenderTargetBitmap((int)window.Width, (int)Math.Ceiling(root.DesiredSize.Height), 96, 96, PixelFormats.Pbgra32);
                 var drawing = new DrawingVisual();
                 using (var context = drawing.RenderOpen())
                 {
@@ -186,6 +208,7 @@ internal static class Checks
                 File.WriteAllBytes(Path.Combine(directory, name + ".png"), Encode(bitmap));
             }
             Snapshot("home");
+            Snapshot("voice-recorder", window: new VoiceRecorder(directory, [new("sample", "Открой … Steam", null)]));
             palette.VoiceAvailable = true;
             var sample = Path.Combine(directory, "home.png");
             var example = RecentFiles.CreateTile(sample);
