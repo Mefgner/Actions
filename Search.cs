@@ -27,6 +27,8 @@ internal static class Search
         RegexOptions.Compiled);
 
     static Regex leadingVerbs = null!;
+    static string[] appVerbPrefixes = [];
+    static Dictionary<string, string[]> appAliases = [];
     static Regex blockingIntent = null!;
     static Regex invalidNumber = null!;
     static Regex trailingPreposition = null!;
@@ -78,6 +80,12 @@ internal static class Search
 
         charFold = folds;
         overlayLayouts = layouts.ToArray();
+        appVerbPrefixes = verbs.Select(Normalize).Where(v => v.Length >= 4).Distinct().ToArray();
+        appAliases = Localization.Overlays
+            .SelectMany(pack => pack.Search?.AppAliases ?? [])
+            .GroupBy(pair => Normalize(pair.Key))
+            .ToDictionary(g => g.Key, g => g.SelectMany(pair => pair.Value)
+                .Where(a => !string.IsNullOrWhiteSpace(a)).Select(Normalize).Distinct().ToArray());
 
         static string JoinEscaped(IEnumerable<string> words) =>
             string.Join("|", words
@@ -245,32 +253,33 @@ internal static class Search
     {
         if (ml.Length == 0) return lexical;
 
-        var combined = new Dictionary<Command, SearchHit>();
-        foreach (var hit in lexical)
-            combined[hit.Item.Id] = hit;
+        // Several app shortcuts can share LaunchApp. Only merge built-in commands by ID.
+        var combined = lexical.ToList();
 
         foreach (var pred in ml)
         {
             var suggestion = FromModel(pred.Command, pred.Percent);
             if (suggestion == null) continue;
 
-            if (combined.TryGetValue(suggestion.Id, out var existing))
+            int index = combined.FindIndex(h => h.Item.Id == suggestion.Id);
+            if (index >= 0)
             {
+                var existing = combined[index];
                 if (pred.Confidence < HybridModelThreshold) continue;
                 var mergedItem = (existing.Item.Percent == null && suggestion.Percent != null)
                     || (existing.Item.Delta == null && suggestion.Delta != null)
                     ? suggestion
                     : existing.Item;
                 double boosted = Math.Min(1.05, Math.Max(existing.Score, pred.Confidence) + 0.12);
-                combined[suggestion.Id] = new SearchHit(mergedItem, boosted);
+                combined[index] = new SearchHit(mergedItem, boosted);
             }
             else if (pred.Confidence >= StandaloneModelThreshold)
             {
-                combined[suggestion.Id] = new SearchHit(suggestion, pred.Confidence * 0.90);
+                combined.Add(new SearchHit(suggestion, pred.Confidence * 0.90));
             }
         }
 
-        return combined.Values
+        return combined
             .OrderByDescending(x => x.Score)
             .ThenBy(x => Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
             .Take(3)
@@ -348,9 +357,25 @@ internal static class Search
         // Also match installed Start Menu apps when query has no numeric argument and >= 3 chars.
         if (parsedPercent == null && textQuery.Length >= 3)
         {
+            string appQuery = textQuery;
+            int space = textQuery.IndexOf(' ');
+            if (space >= 4 && textQuery.Length - space > 3)
+            {
+                string first = textQuery[..space];
+                if (appVerbPrefixes.Any(v => v[0] == first[0] && DamerauLevenshtein(v, first, 1) == 1))
+                    appQuery = textQuery[(space + 1)..];
+            }
             foreach (var app in AppIndex.All)
             {
-                double appScore = ScoreAlias(app.NormalizedName, textQuery) * multiplier * 0.95;
+                double nameScore = ScoreAlias(app.NormalizedName, textQuery);
+                if (appQuery != textQuery)
+                    nameScore = Math.Max(nameScore, ScoreAlias(app.NormalizedName, appQuery));
+                // Aliases resolve only to real shortcuts and never supply a launch path.
+                if (appAliases.TryGetValue(app.NormalizedName, out var names))
+                    foreach (var name in names)
+                        if (name.StartsWith(appQuery, StringComparison.Ordinal))
+                            nameScore = Math.Max(nameScore, name == appQuery ? 1.0 : 0.92);
+                double appScore = nameScore * multiplier * 0.95;
                 if (appScore >= 0.72)
                 {
                     var item = ActionCatalog.LaunchAppSpec.ToSuggestion(

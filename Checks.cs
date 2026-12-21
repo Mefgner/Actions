@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -18,6 +19,37 @@ internal static class Checks
         if (!valid) throw new InvalidOperationException(name);
     }
 
+    static void CheckDoubleAlt()
+    {
+        const ushort alt = 0x12;
+        var gesture = new DoubleAltGesture();
+        bool Down(long ms) => gesture.Process(alt, false, false, false, ms);
+        bool Up(long ms) => gesture.Process(alt, false, true, false, ms);
+        bool Tap(long ms) => Down(ms) || Up(ms + 50);
+
+        Check(!Tap(0) && !Down(140) && Up(190), "double Alt triggers on second release");
+        Check(!Tap(240) && !Tap(900), "triple Alt and late second tap");
+        gesture.Reset();
+        Check(!Down(0) && !Up(500) && !Tap(550), "long Alt press");
+        gesture.Reset();
+        Check(!Down(0) && !Down(50) && !Down(100) && !Up(150) && !Tap(200), "repeated Alt downs");
+        foreach (ushort key in new ushort[] { 0x09, 0x20, 0x41 })
+        {
+            gesture.Reset();
+            Check(!Tap(0) && !Down(100) && !gesture.Process(key, false, false, false, 120)
+                && !Up(150) && !Tap(200), "Alt chord cancels the gesture");
+        }
+        gesture.Reset();
+        Check(!Tap(0) && !gesture.Process(alt, true, false, false, 100)
+            && !gesture.Process(alt, true, true, false, 150) && !Tap(200), "right Alt / AltGr");
+        gesture.Reset();
+        Check(!Tap(0) && !gesture.Process(alt, false, false, true, 100)
+            && !Up(150) && !Tap(200), "held modifier cancels double Alt");
+        gesture.Reset();
+        Check(!Tap(0) && !gesture.Process(0x41, false, false, false, 100)
+            && !Tap(200), "typing between taps");
+    }
+
     public static int Run(string directory, bool integration = false)
     {
         Directory.CreateDirectory(directory);
@@ -25,6 +57,7 @@ internal static class Checks
         try
         {
             UsageHistory.ClearInMemoryForTest();
+            CheckDoubleAlt();
             ThemeManager.Apply("light");
             // 1. Verify English core works standalone with zero language overlays.
             Localization.SetOverlaysForTest([], "en");
@@ -77,9 +110,17 @@ internal static class Checks
             Check(fused.First().Item.Id == Command.Volume && fused.First().Item.Percent == 45, "hybrid boost with percent");
             Check(Search.Merge([], [new ModelPrediction("OPEN_EDITOR", null, 0.70)]).Length == 0, "standalone threshold");
             Check(Search.Merge([], [new ModelPrediction("OPEN_EDITOR", null, 0.85)]).Single().Item.Id == Command.Notepad, "standalone accept");
+            AppIndex.SetForTest("Steam", "SteamVR");
+            var shortcuts = Search.FindScored("steam");
+            Check(shortcuts.Length == 2 && Search.Merge(shortcuts, [new ModelPrediction("OPEN_BROWSER", null, 0.85)])
+                .Count(hit => hit.Item.Id == Command.LaunchApp) == 2, "keep distinct shortcuts during fusion");
+            AppIndex.SetForTest();
 
             // Shortcut presets & fallback order check
             Check(ShortcutPresets.Default.Id == "alt+space", "default shortcut alt+space");
+            var altOnly = ShortcutPresets.Find(ShortcutPresets.DoubleAltId);
+            Check(altOnly.IsDoubleAltOnly && ShortcutPresets.FallbackOrder(altOnly).All(p => !p.IsDoubleAltOnly),
+                "double Alt is not a RegisterHotKey fallback");
             Check(ShortcutPresets.FallbackOrder(ShortcutPresets.Default)[1].Id == "ctrl+alt+space", "fallback to ctrl+alt+space");
             Check(Localization.FormatTemplate(Localization.Ui.ShortcutHint, ShortcutPresets.Default.FormatLabel(Localization.Ui)) == "Open  Alt + Space", "en shortcut label");
 
@@ -120,12 +161,13 @@ internal static class Checks
             // UI switching check (en -> ru -> en)
             Localization.SetLanguage("ru", persist: false);
             Check(ActionCatalog.Home[0].Title == "Загрузки" && Localization.Ui.Hint == "Что сделать?", "ru ui overlay");
+            Check(ActionCatalog.ForFile("a.pdf", "копировать").Single().Id == Command.CopyFile, "localized file actions");
             Localization.SetLanguage("en", persist: false);
             Check(ActionCatalog.Home[0].Title == "Downloads" && Localization.Ui.Hint == "What to do?", "back to en ui");
 
             Suggestion? confirmed = null;
             var palette = new Palette { Execute = item => confirmed = item, ReadVolume = () => 40, RecordUsageHistory = false };
-            void Snapshot(string name)
+            void Snapshot(string name, bool transparent = false)
             {
                 var root = (FrameworkElement)palette.Content;
                 root.Width = palette.Width - root.Margin.Left - root.Margin.Right;
@@ -139,11 +181,118 @@ internal static class Checks
                     context.DrawRectangle(new SolidColorBrush(Color.FromRgb(228, 233, 242)), null,
                         new Rect(0, 0, bitmap.PixelWidth, bitmap.PixelHeight));
                 }
-                bitmap.Render(drawing);
+                if (!transparent) bitmap.Render(drawing);
                 bitmap.Render(root);
                 File.WriteAllBytes(Path.Combine(directory, name + ".png"), Encode(bitmap));
             }
             Snapshot("home");
+            palette.VoiceAvailable = true;
+            var sample = Path.Combine(directory, "home.png");
+            var example = RecentFiles.CreateTile(sample);
+            Check(RecentFiles.Available(sample) && !RecentFiles.Supported(Path.ChangeExtension(sample, ".exe")), "document targets only");
+            FileTile[] samples = [RecentFiles.CreateTile("Forma.pdf"), example, RecentFiles.CreateTile("Report.xlsx"), RecentFiles.CreateTile("Signal.wav"), RecentFiles.CreateTile("Graphic.svg")];
+            Check(samples[0].Icon != null, "associated program icon for pdf");
+            palette.SetShelf(new(samples, false));
+            Snapshot("graphite");
+            Check(palette.Tiles.Items.Count == 5 && palette.RailScrollableWidth > 0, "five scrolling files");
+            Localization.SetLanguage("ru", persist: false);
+            palette.ApplyLanguage(true);
+            Snapshot("graphite-ru");
+            Check(palette.MicLabel.Text == Localization.Ui.VoiceLabel && palette.MicLabel.Visibility == Visibility.Visible,
+                "localized microphone label");
+            ShortcutPreset? chosen = null;
+            var settings = new SettingsWindow(ShortcutPresets.Default, p => chosen = p, null, () => { }, true, value => value);
+            settings.ShortcutBox.SelectedItem = settings.ShortcutBox.Items.Cast<ComboBoxItem>().Single(x => Equals(x.Tag, altOnly));
+            Check(chosen == altOnly, "double Alt in settings picker");
+            settings.DisplayShortcut(altOnly, true);
+            Check(settings.DoubleAltBox.Visibility == Visibility.Collapsed, "no redundant gesture in gesture-only mode");
+            settings.DisplayShortcut(ShortcutPresets.Default, false);
+            Check(settings.DoubleAltBox.Visibility == Visibility.Visible && settings.DoubleAltBox.IsChecked == false,
+                "optional gesture alongside a chord");
+            settings.Close();
+            Check(palette.EffectText.Text == Localization.GetActiveActionLocale(Command.Downloads)?.Effect,
+                "localized action effect");
+            palette.FooterButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(palette.KeyHints.Visibility == Visibility.Visible && palette.KeyHints.Text.Contains("Ctrl + P"),
+                "keyboard footer");
+            Snapshot("keys-ru");
+            palette.FooterButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            palette.SetVoiceState(VoiceState.Listening);
+            Check(palette.Wave.Visibility == Visibility.Visible && palette.MicGlyph.Visibility == Visibility.Collapsed,
+                "waveform replaces microphone");
+            Snapshot("listening-ru");
+            palette.SetVoiceState(VoiceState.Idle);
+            Check(palette.MicGlyph.Visibility == Visibility.Visible, "restore microphone");
+            palette.RecentTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            palette.Confirm();
+            Check(palette.EmptyRecent.Visibility == Visibility.Visible && palette.Results.Items.Count == 0 &&
+                confirmed == null, "empty recent tab never executes a previous row");
+            foreach (var id in new[] { Command.Calculator, Command.Notepad, Command.Volume, Command.Calculator })
+                UsageHistory.Record(ActionCatalog.All.First(spec => spec.Id == id).ToSuggestion(), "");
+            palette.SelectCategory(true);
+            Check(palette.Results.Items.Cast<Row>().Select(row => row.Item.Id).SequenceEqual(
+                new[] { Command.Calculator, Command.Volume, Command.Notepad }), "recent commands in last-used order");
+            Snapshot("recent-ru");
+            foreach (var id in new[] { Command.Calculator, Command.Volume, Command.Notepad })
+                Check(UsageHistory.TogglePin(id), "pin recent commands");
+            palette.SelectCategory(false);
+            Check(palette.Results.Items.Count == 3, "pinned tab populated");
+            palette.RecentTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            palette.Confirm();
+            Check(palette.Results.Visibility == Visibility.Collapsed && palette.Results.Items.Count == 0 &&
+                palette.SelectionBar.Visibility == Visibility.Collapsed && palette.Footer.Visibility == Visibility.Collapsed &&
+                palette.EmptyRecent.Visibility == Visibility.Visible && confirmed == null, "no pins in empty recent list");
+            Snapshot("empty-recent-ru");
+            foreach (var id in new[] { Command.Calculator, Command.Volume, Command.Notepad })
+                UsageHistory.TogglePin(id);
+            palette.SelectCategory(true);
+            Check(palette.Results.Visibility == Visibility.Visible && ((Row)palette.Results.Items[0]).Item.Subtitle != null,
+                "recent commands have timestamps");
+            palette.Query.Text = "notepad";
+            palette.Refresh();
+            Check(palette.Categories.Visibility == Visibility.Collapsed && ((Row)palette.Results.Items[0]).Item.Id == Command.Notepad,
+                "typing searches outside recent commands");
+            palette.Query.Clear();
+            Check(palette.Categories.Visibility == Visibility.Visible && ((Row)palette.Results.Items[0]).Item.Id == Command.Calculator,
+                "clearing returns to recent commands");
+            UsageHistory.ClearInMemoryForTest();
+            palette.SelectCategory(false);
+            var fileMenu = palette.CreateFileMenu(example);
+            Check(fileMenu.Items.Count == 3 && confirmed == null, "file menu is a preview");
+            ((MenuItem)fileMenu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(confirmed?.Id == Command.RevealFile && confirmed.Payload == sample, "file menu uses correct target");
+            confirmed = null;
+            palette.ChooseFile(null);
+            Localization.SetLanguage("en", persist: false);
+            palette.ApplyLanguage(true);
+            palette.ChooseFile(example);
+            Snapshot("file");
+            Check(palette.FileChip.Visibility == Visibility.Visible && palette.Shelf.Visibility == Visibility.Collapsed &&
+                palette.Results.Items.Count == 3 && confirmed == null, "select without running a file");
+            palette.Query.Text = "calculator";
+            palette.Confirm();
+            Check(confirmed == null && palette.Results.Items.Count == 0, "no global fallback for selected file");
+            palette.Query.Text = "copy";
+            palette.Confirm();
+            Check(confirmed?.Id == Command.CopyFile && confirmed.Payload == sample, "copy selected file payload");
+            confirmed = null;
+            palette.ChooseFile(example);
+            palette.Navigate(Key.Down);
+            palette.Navigate(Key.Enter);
+            Check(confirmed?.Id == Command.RevealFile, "reveal file");
+            confirmed = null;
+            palette.ChooseFile(samples[0]);
+            palette.Confirm();
+            Check(confirmed == null && palette.Error.Visibility == Visibility.Visible, "missing file rejected");
+            palette.ChooseFile(null);
+            palette.TogglePin(ActionCatalog.All.First(a => a.Id == Command.Notepad).ToSuggestion());
+            Check(Search.Find("").First().Id == Command.Notepad, "pin home command");
+            Check(UsageHistory.TogglePin(Command.Downloads) && UsageHistory.TogglePin(Command.Calculator) &&
+                !UsageHistory.TogglePin(Command.Mute) && UsageHistory.TogglePin(Command.Notepad), "pin limit and unpin");
+            UsageHistory.ClearInMemoryForTest();
+            palette.Refresh();
+            CheckStableResults(palette, () => confirmed);
+            confirmed = null;
             palette.Query.Text = "sound";
             palette.Refresh();
             Snapshot("sound");
@@ -206,7 +355,48 @@ internal static class Checks
             palette.Query.Text = "";
             palette.Refresh();
             Snapshot("dark");
+            // Exercise the last row against the rounded edge with a verb, Return and pin visible.
+            palette.SetShelf(new([], false));
+            Localization.SetLanguage("ru", persist: false);
+            foreach (var id in new[] { Command.Downloads, Command.Volume, Command.LockScreen })
+                Check(UsageHistory.TogglePin(id), "pin preview command");
+            palette.ApplyLanguage(true);
+            palette.Navigate(Key.Down);
+            palette.Navigate(Key.Down);
+            Snapshot("selection-dark", transparent: true);
+            palette.SetShelf(new(samples, false));
+            Check(palette.SelectionBar.Height == 44 && palette.EffectText.Text == Localization.GetActiveActionLocale(Command.LockScreen)?.Effect,
+                "constant-height highlight and current command description");
+            Snapshot("graphite-dark-ru");
+            var report = samples[0] with { FilePath = @"C:\Documents\Итоги проекта за декабрь.pdf", LastWriteUtcSeconds = 1782864000 };
+            var sheet = samples[2] with { FilePath = @"C:\Downloads\Итоги проекта за декабрь.xlsx", LastWriteUtcSeconds = 1782864000 };
+            palette.SetShelf(new([report, sheet, example, samples[3], samples[4]], false));
+            Snapshot("long-files-ru");
+            var card = (ContentPresenter)palette.Tiles.ItemContainerGenerator.ContainerFromIndex(1);
+            var more = (Button)palette.Tiles.ItemTemplate.FindName("More", card);
+            var meta = (TextBlock)palette.Tiles.ItemTemplate.FindName("MetaText", card);
+            var textWidth = meta.ActualWidth;
+            more.Visibility = Visibility.Visible;
+            Snapshot("file-menu-button-ru");
+            double gap = more.TranslatePoint(new Point(), meta).X - meta.ActualWidth;
+            Check(textWidth > 0 && meta.ActualWidth == textWidth && gap >= 0,
+                $"menu fits beside file metadata (width {textWidth} -> {meta.ActualWidth}, gap {gap})");
+            palette.ScrollNext.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            palette.ScrollNext.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Snapshot("last-files-ru");
+            Check(!palette.ScrollNext.IsEnabled && palette.ScrollBack.IsEnabled, "file rail stops at last file");
+            palette.ChooseFile(sheet);
+            Snapshot("long-file-ru");
+            Check(Equals(palette.ChipTitle.Content, sheet) && sheet.Stem + sheet.Suffix == sheet.Name, "keep selected filename intact");
+            palette.ChooseFile(null);
+            palette.Navigate(Key.Down);
+            palette.Navigate(Key.Down);
+            palette.SetShelf(new([], false));
             ThemeManager.Apply("light");
+            Snapshot("selection-light", transparent: true);
+            UsageHistory.ClearInMemoryForTest();
+            Localization.SetLanguage("en", persist: false);
+            palette.ApplyLanguage(true);
             Check(Search.FromModel("CLOSE_EDITOR", null) == null, "unsupported command");
             Check(Search.FromModel("SET_AUDIO", 150) == null, "out of range");
             if (integration) CheckModel(palette);
@@ -225,13 +415,28 @@ internal static class Checks
         }
     }
 
-    public static int WindowCycle(Palette palette, bool registered, HwndSourceHook handler, nint hwnd, string log)
+    public static int WindowCycle(Palette palette, bool registered, HwndSourceHook handler, nint hwnd,
+        bool doubleAltEnabled, Action<ushort, ushort, long> processKey, ShortcutPreset active,
+        Func<ShortcutPreset, bool> tryShortcut, string log)
     {
         try
         {
             Check(registered, "Global shortcut unavailable");
+            Check(doubleAltEnabled == (active.IsDoubleAltOnly || Localization.LoadDoubleAltEnabled()), "Double Alt registration failed");
+            long time = 0;
+            void DoubleTap(ushort flags = 0)
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    processKey(0x12, flags, time);
+                    processKey(0x12, (ushort)(flags | 1), time + 50);
+                    time += 120;
+                }
+                time += 500;
+            }
             void Toggle()
             {
+                if (active.IsDoubleAltOnly) { DoubleTap(); return; }
                 bool handled = false;
                 handler(hwnd, 0x0312, 512, 0, ref handled);
                 Check(handled, "shortcut handler");
@@ -240,14 +445,51 @@ internal static class Checks
             palette.Execute = _ => calls++;
             Toggle();
             Check(palette.IsVisible, "first show");
+            int fileCount = palette.Tiles.Items.Count;
+            if (fileCount > 0)
+            {
+                palette.UpdateLayout();
+                Check(fileCount <= 5 && palette.Shelf.IsVisible, "home file shelf");
+                var menu = palette.CreateFileMenu((FileTile)palette.Tiles.Items[0]);
+                menu.PlacementTarget = palette.Tiles;
+                menu.IsOpen = true;
+                menu.UpdateLayout();
+                Check(menu.IsOpen && menu.ActualHeight > 40 && calls == 0, "file menu renders without executing");
+                menu.IsOpen = false;
+                palette.ChooseFile((FileTile)palette.Tiles.Items[0]);
+                Check(palette.FileChip.IsVisible && !palette.Shelf.IsVisible && calls == 0, "selected file chip");
+                palette.ChooseFile(null);
+                Check(palette.Shelf.IsVisible, "back to file shelf");
+            }
             palette.Query.Text = "calculator";
+            Check(!palette.Shelf.IsVisible, "hide shelf on search");
             palette.Navigate(Key.Enter);
             Check(calls == 1 && !palette.IsVisible, "dismiss after command");
             Toggle();
             Check(palette.IsVisible && palette.Query.Text == "" && palette.Results.Items.Count == 3, "reopen");
             Toggle();
             Check(!palette.IsVisible && calls == 1, "hide without repeating action");
-            File.WriteAllText(log, "OK - hotkey registered, handler opened window, command dismissed, handler reopened and hid window.");
+            var gesture = ShortcutPresets.Find(ShortcutPresets.DoubleAltId);
+            Check(tryShortcut(gesture), "enable double Alt only");
+            bool stale = false;
+            handler(hwnd, 0x0312, 512, 0, ref stale);
+            Check(!stale && !palette.IsVisible, "gesture-only mode ignores chord");
+            DoubleTap(2);
+            Check(!palette.IsVisible, "right Alt does not open the palette");
+            DoubleTap();
+            Check(palette.IsVisible, "double left Alt opens the palette");
+            DoubleTap();
+            Check(!palette.IsVisible && calls == 1, "double left Alt hides without executing");
+            if (!active.IsDoubleAltOnly)
+            {
+                Check(tryShortcut(active), "return to chord only");
+                DoubleTap();
+                Check(!palette.IsVisible, "chord alone ignores double tap");
+                Toggle();
+                Check(palette.IsVisible, "re-registered chord");
+                Toggle();
+            }
+            File.WriteAllText(log, $"OK - {active.Id}, files: {fileCount}, double Alt only and shortcut isolation. Simulated input.");
             return 0;
         }
         catch (Exception ex)
@@ -255,6 +497,57 @@ internal static class Checks
             File.WriteAllText(log, ex.ToString());
             return 1;
         }
+    }
+
+    static void CheckStableResults(Palette palette, Func<Suggestion?> executed)
+    {
+        palette.Predict = (_, _) => Task.FromResult(Array.Empty<ModelPrediction>());
+        palette.Query.Text = "weather tomorrow";
+        palette.Refresh();
+        palette.Results.UpdateLayout();
+        var row = (Row)palette.Results.Items[0];
+        var container = palette.Results.ItemContainerGenerator.ContainerFromIndex(0);
+        Check(row.Item.Id == Command.WebSearch && container != null, "web result visible");
+
+        var delayed = new TaskCompletionSource<ModelPrediction[]>();
+        palette.Predict = (_, _) => delayed.Task;
+        palette.Query.Text = "weather tomorrow morning";
+        palette.Refresh();
+        Check(palette.Results.Items.Count == 1 && row.Item.Subtitle == palette.Query.Text &&
+            !palette.Results.IsHitTestVisible, "retain web preview while waiting");
+        palette.Confirm();
+        Check(executed() == null, "pending web preview cannot run");
+        delayed.SetResult([]);
+        palette.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        Check(palette.Results.IsHitTestVisible && ReferenceEquals(row, palette.Results.Items[0]) &&
+            ReferenceEquals(container, palette.Results.ItemContainerGenerator.ContainerFromIndex(0)), "reuse web container");
+        palette.Confirm();
+        Check(executed()?.Subtitle == "weather tomorrow morning", "only latest search runs");
+
+        palette.Predict = (_, _) => Task.FromResult<ModelPrediction[]>([new("OPEN_CALCULATOR", null, 0.95)]);
+        palette.Query.Text = "I need to add some numbers";
+        palette.Refresh();
+        Check(((Row)palette.Results.Items[0]).Item.Id == Command.Calculator, "model replaces web preview");
+        var calculator = palette.Results.Items[0];
+        var next = new TaskCompletionSource<ModelPrediction[]>();
+        palette.Predict = (_, _) => next.Task;
+        palette.Query.Text += " together";
+        palette.Refresh();
+        Check(ReferenceEquals(calculator, palette.Results.Items[0]) && !palette.Results.IsHitTestVisible,
+            "retain prediction during continued typing");
+        next.SetResult([new("OPEN_CALCULATOR", null, 0.94)]);
+        palette.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        Check(ReferenceEquals(calculator, palette.Results.Items[0]) && palette.Results.IsHitTestVisible,
+            "reuse predicted row after refresh");
+        palette.Predict = null;
+        AppIndex.SetForTest("Steam", "SteamVR");
+        palette.Query.Text = "steam";
+        palette.Refresh();
+        palette.Navigate(Key.Down);
+        palette.Refresh();
+        palette.Confirm();
+        Check(executed()?.Payload == "SteamVR.lnk", "selected shortcut survives refresh");
+        AppIndex.SetForTest();
     }
 
     static void CheckModel(Palette palette)

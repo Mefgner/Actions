@@ -1,15 +1,27 @@
 # Actions for Windows
 
-[UX — palette behavior](UX.md) · [UI — style & next steps](UI.md) · [Architecture](Architecture.md) · [ML & Speech](ML.md) · [Decisions Log](DECISIONS.md) · [Feature Guideline](ADDING_FEATURES.md)
+[UX — palette behavior](UX.md) · [UI — style & next steps](UI.md) · [Architecture](Architecture.md) · [ML & Speech](ML.md) · [Project log](Project_Log/README.md) · [Feature Guideline](ADDING_FEATURES.md)
 
 First prototype of a command palette for Windows built with WPF (.NET 10 SDK for Windows).
+
+[Product principles](ABSTRACT.md) · [Open questions](OPEN_QUESTIONS.md) · [Experiments](EXPERIMENTS.md)
 
 ```powershell
 dotnet build -c Release
 .\bin\Release\net10.0-windows\Actions.exe
 ```
 
-**Alt + Space** opens and hides the palette (if already occupied by another app, Actions falls back to `Ctrl + Alt + Space`; you can also switch between `Alt + Space`, `Ctrl + Space`, and `Ctrl + Alt + Space` anytime from the tray menu under **Shortcut**). Launching the executable again brings up the running instance. **Esc** dismisses the palette and restores focus where appropriate. To quit completely, right-click the Actions icon in the system tray and choose **Quit Actions**.
+**Tap left Alt twice** or press **Alt + Space** to open or hide the palette. Type immediately after opening. **Esc** dismisses Actions and returns focus to your previous window. You can turn off the double tap in **Settings**. Right Alt stays available for AltGr.
+
+Choose **Double left Alt only** in Settings or the tray's **Shortcut** menu to free the chord. Selecting a chord again turns off the gesture until you enable its checkbox. Chords include `Alt + Space`, `Ctrl + Space` and `Ctrl + Alt + Space`. If another app uses the default chord, Actions tries `Ctrl + Alt + Space`. Launching the executable again shows the running instance. Choose **Quit Actions** from the tray to exit.
+
+## Graphite 0.1
+
+Switch between the main list and the three most recent unpinned built-in commands with `Ctrl + Tab`. Press `F1` or use the footer button to alternate between the effect of the selected command and keyboard hints.
+
+With the field empty, use `←` or `→` to pick a file and `Enter` to see its actions. Press `Enter` again to copy it for pasting elsewhere. The shelf shows up to five supported local files from Windows Recent or, if none qualify, the latest files in Downloads. Turn the shelf off in Settings.
+
+Use the pin button or `Ctrl + P` to pin or unpin a built-in command. The three quick slots fill any remaining space with frequent and recent commands. Right-click a file or use its hover menu for quick actions. Drag a file to another app to offer a copy.
 
 ## Installation & Windows Startup
 
@@ -33,9 +45,6 @@ What **Actions Setup** does:
 
 - Switch UI language live from the tray menu (**Language → English / Русский**). Missing translations fall back cleanly to English.
 - Search simultaneously understands English and all installed overlays in `locales/*.json` (including keyboard-layout recovery such as QWERTY ↔ ЙЦУКЕН).
-
-> [!NOTE]
-> **For AI coding agents:** Code and documentation in `apps/Actions` are English-first, but **always respond to the user in the language they use in chat** — do not slip into English just because the codebase and docs are written in English.
 
 ## What to Try
 

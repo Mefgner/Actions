@@ -1,0 +1,26 @@
+# Actions · Project log
+
+## Current direction
+
+Make Actions worth reopening for a recurring task. Follow the interaction through to the result and the return to work. The [brief](../ABSTRACT.md) explains how to judge trade-offs.
+
+**Model migration.** Preserve existing commands and behavior before adding capabilities. Russian-developed models, including RuBERT, are [excluded](models.md#2026-12-21--model-origin). The app still runs MiniLM. Granite is experimental. See [model decisions](models.md) before proposing a change.
+
+## Latest changes
+
+- **2026-12-21 · Accepted.** [Keep Actions self-contained and track unfinished work](architecture.md#2026-12-21--self-contained-repository).
+- **2026-12-21 · Implemented.** [Graphite interface, file shelf and double left Alt](product.md#milestones).
+- **2026-12-21 · Adopted.** [Record decisions during discussion and track milestones by topic](architecture.md). See [log maintenance](../AGENTS.md#3-project-log).
+- **2026-12-21 · Confirmed.** [Migration scope and RuBERT exclusion](models.md#migration-scope).
+
+## Topics
+
+| Log | Covers |
+| --- | --- |
+| [Product and interaction](product.md) | Everyday use, shortcuts, confirmation, home, volume, visual design |
+| [Architecture and delivery](architecture.md) | Repository, Windows integration, localization, installation |
+| [Search, models and speech](models.md) | Search behavior, model choices, rejected technologies, voice |
+
+Entries marked *Inherited* preserve earlier decisions whose exact dates were not recorded. The [pre-migration snapshot](archive/2026-12-21-decisions.md) retains the original detail.
+
+See [current work](../CURRENT_WORK.md) for unfinished tasks, [open questions](../OPEN_QUESTIONS.md) for unresolved choices and [experiments](../EXPERIMENTS.md) for proposed tests. The [app documentation](../README.md) describes the working product.

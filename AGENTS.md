@@ -3,29 +3,43 @@
 This file is shared across coding harnesses (Codex, Antigravity, and others) so every session works from the same ground truth.
 
 ## 1. Read First
-- [DECISIONS.md](DECISIONS.md) — settled product, UX, architecture, and ML choices (do not undo without asking).
+- [CURRENT_WORK.md](CURRENT_WORK.md) — unfinished work and the next step. Check it against `git status` before starting.
+- [ABSTRACT.md](ABSTRACT.md) — product intent and principles for trade-offs. Rewrite it freely, including in full, when the confirmed product direction changes substantially.
+- [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md) — consult when evaluating proposals or planning a trial.
+- [Project log](Project_Log/README.md) and the relevant topic before recommending changes. Respect settled choices and exclusions until the user reopens them. Archived entries are historical.
 - [ADDING_FEATURES.md](ADDING_FEATURES.md) — file map, hard invariants, step-by-step recipes, and verification commands.
 - [Architecture.md](Architecture.md), [UX.md](UX.md), [UI.md](UI.md), [ML.md](ML.md) — concise system specs.
 
 ## 2. Core Rules
 - **Chat language:** Code, comments, and docs are **English-first**, but **always reply to the user in the language they write in** (never slip into English in chat when the user writes in another language).
+- **AI-to-AI language:** Write everything one AI writes for another in concise English to save tokens: task briefs, handoffs, thread messages, reviews and reports. Keep quotes, transcripts and test phrases in the original language.
 - **English core, overlays for other languages:** Non-English UI strings, aliases, search grammar, layouts, and ML `scriptChars` belong exclusively in `locales/*.json`.
 - **Single source of truth:** Define actions declaratively in `ActionCatalog.cs`; avoid scattered `switch (item.Id)` blocks.
+- **Self-contained repository:** Actions must make sense when cloned alone. Never link to files outside it or require them. Summarize outside evidence here instead.
 - **No unrequested dependencies:** Keep the C# app zero-NuGet and keep RAM/CPU overhead minimal.
 
-## 3. Documentation Sync Policy (Rare & Intentional)
-Multiple harnesses work on this repo over time. Keep docs accurate without creating noise:
-- **Do NOT edit docs** for tiny bug fixes, internal refactors, or intermediate work-in-progress.
-- **DO update docs** (briefly and factually) whenever a completed change alters:
-  - a product, UX, ML, or architecture decision → [DECISIONS.md](DECISIONS.md)
-  - user-facing interactions, shortcuts, or visual behavior → [UX.md](UX.md) / [UI.md](UI.md) / [README.md](README.md)
-  - module structure, new files, or contributor recipes → [Architecture.md](Architecture.md) / [ADDING_FEATURES.md](ADDING_FEATURES.md)
-  - ML/voice models, thresholds, or RAM/latency profile → [ML.md](ML.md)
+## 3. Project log
 
-## 4. Verification Before Finishing
-From `apps/Actions`:
-```powershell
-dotnet build -c Release
-.\bin\Release\net10.0-windows\Actions.exe --check-model .check | Out-Null; Get-Content .\.check\check.txt
-.\bin\Release\net10.0-windows\Actions.exe --check-scenarios .check | Out-Null; Get-Content .\.check\scenarios.txt
-```
+- **During discussion.** As soon as a choice is confirmed, record it in the same turn, even without code changes. Include additions, changes of direction, reversals and rejected technologies. When edits are prohibited, report the pending entry. Proposals, tests and silence alone never establish acceptance.
+- **During development.** Record verified milestones that add or change capabilities, behavior, architecture or constraints. Link delivery to the earlier decision. Keep work in progress in [CURRENT_WORK.md](CURRENT_WORK.md). Skip routine fixes and refactors. Include only exceptional fixes with lasting impact, such as preventing data loss or restoring a critical workflow.
+- **One record per event.** In the relevant topic, put new entries first. Give the date, status, outcome, known rationale and consequence. Link evidence where useful. When a decision changes, mark the old entry superseded and link its replacement. Refresh the [overview](Project_Log/README.md) with a short pointer and remove resolved questions.
+- **Limits.** Count whitespace-separated words including headings. Keep the overview at **400 words** maximum and each active topic at **1,000 words** maximum. Check after each edit. If either exceeds its limit, compact it in the same turn.
+- **Compaction.** Keep current direction, exclusions, latest milestones and links in the overview. Move older detail into topics. Save replaced history under `Project_Log/archive/YYYY-MM-DD-<topic>.md` with a unique suffix if needed. Link it from the active file and repair relative links. Retain all binding decisions in active topics, splitting by subject if needed. Never overwrite an archive or treat it as current guidance.
+
+### Document ownership
+
+- [Brief](ABSTRACT.md) covers purpose and trade-offs. [Open questions](OPEN_QUESTIONS.md) holds unresolved choices. [Experiments](EXPERIMENTS.md) describes proposed tests. Link to the log for decisions and milestones.
+- Update [UX](UX.md), [UI](UI.md), [README](README.md), [architecture](Architecture.md), [contributor guide](ADDING_FEATURES.md) and [ML](ML.md) only where their subject changes. Describe implemented behavior accurately. Keep benchmarks in their reports and reference them from the log.
+
+## 4. Current work
+
+A session can stop without warning when a usage limit is reached. Keep [CURRENT_WORK.md](CURRENT_WORK.md) good enough for another model to continue.
+
+- Write the goal, branch and next step when starting a task that changes files. Skip one-step edits.
+- Update it after each completed step, before long operations and when the plan changes. Never leave it for the end.
+- Separate what is written from what is verified. Remove finished work after recording any milestone in the [project log](Project_Log/README.md).
+- Maximum **200 words**.
+
+## 5. Verification Before Finishing
+
+Run the [required checks](ADDING_FEATURES.md#8-mandatory-verification-definition-of-done) and report their actual results.

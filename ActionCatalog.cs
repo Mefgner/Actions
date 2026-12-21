@@ -26,7 +26,10 @@ internal enum Command
     OpenUrl,
     OpenPath,
     WebSearch,
-    LaunchApp
+    LaunchApp,
+    CopyFile,
+    RevealFile,
+    OpenFile
 }
 
 /// <summary>
@@ -51,7 +54,8 @@ internal sealed record ActionSpec(
     bool SupportsPercent = false,
     bool ShowsCopyFeedback = false,
     string? ParameterVerb = null,
-    bool ShowOnHome = false)
+    bool ShowOnHome = false,
+    string Effect = "")
 {
     public Suggestion ToSuggestion(
         int? percent = null,
@@ -76,6 +80,7 @@ internal sealed record Suggestion(
 {
     public Command Id => Spec.Id;
     public string Icon => Spec.Icon;
+    public string Effect => Localization.GetActiveActionLocale(Id)?.Effect ?? Spec.Effect;
     public bool RestoreFocus => Spec.RestoreFocus;
     public bool SupportsPercent => Spec.SupportsPercent;
     public bool ShowsCopyFeedback => Spec.ShowsCopyFeedback;
@@ -114,6 +119,7 @@ internal static class ActionCatalog
     [
         new(
             Id: Command.Downloads,
+            Effect: "Open the Downloads folder in File Explorer.",
             Title: "Downloads",
             Kind: "Folder",
             DefaultVerb: "Open",
@@ -125,6 +131,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Volume,
+            Effect: "Adjust the volume before applying it.",
             Title: "Volume",
             Kind: "Audio",
             DefaultVerb: "Adjust",
@@ -143,6 +150,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Calculator,
+            Effect: "Open the calculator for a new calculation.",
             Title: "Calculator",
             Kind: "App",
             DefaultVerb: "Open",
@@ -154,6 +162,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Notepad,
+            Effect: "Open Notepad to write or edit text.",
             Title: "Notepad",
             Kind: "App",
             DefaultVerb: "Open",
@@ -164,6 +173,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Browser,
+            Effect: "Launch your default web browser.",
             Title: "Web Browser",
             Kind: "App",
             DefaultVerb: "Open",
@@ -174,6 +184,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Settings,
+            Effect: "Open system settings.",
             Title: "Windows Settings",
             Kind: "System",
             DefaultVerb: "Open",
@@ -184,6 +195,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Sound,
+            Effect: "Choose an audio device or change its settings.",
             Title: "Sound Settings",
             Kind: "System",
             DefaultVerb: "Open",
@@ -193,6 +205,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Microphone,
+            Effect: "Review which apps can access the microphone.",
             Title: "Microphone Access",
             Kind: "Privacy",
             DefaultVerb: "Open",
@@ -202,6 +215,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Mute,
+            Effect: "Mute the default output device.",
             Title: "Mute Sound",
             Kind: "Audio",
             DefaultVerb: "Run",
@@ -213,6 +227,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Unmute,
+            Effect: "Unmute the default output device.",
             Title: "Unmute Sound",
             Kind: "Audio",
             DefaultVerb: "Run",
@@ -224,6 +239,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.TaskManager,
+            Effect: "View running apps and resource usage.",
             Title: "Task Manager",
             Kind: "System",
             DefaultVerb: "Open",
@@ -233,6 +249,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.LockScreen,
+            Effect: "Your apps will stay open while the PC is locked.",
             Title: "Lock PC",
             Kind: "System",
             DefaultVerb: "Run",
@@ -242,6 +259,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.CleanClipboard,
+            Effect: "Replace the clipboard contents with plain text.",
             Title: "Clean Clipboard Formatting",
             Kind: "Clipboard",
             DefaultVerb: "Run",
@@ -253,6 +271,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.ToggleTheme,
+            Effect: "Switch the system and app colors between light and dark.",
             Title: "Toggle Dark / Light Mode",
             Kind: "System",
             DefaultVerb: "Run",
@@ -263,6 +282,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.ActionsSettings,
+            Effect: "Change shortcuts, appearance and voice settings.",
             Title: "Actions Settings",
             Kind: "Actions",
             DefaultVerb: "Open",
@@ -274,6 +294,7 @@ internal static class ActionCatalog
     // Dynamic specs (not indexed by static aliases; created on the fly by Search / Palette).
     public static readonly ActionSpec InlineResultSpec = new(
         Id: Command.InlineResult,
+        Effect: "Copy the result to the clipboard.",
         Title: "Result",
         Kind: "Calculate",
         DefaultVerb: "Copy",
@@ -285,6 +306,7 @@ internal static class ActionCatalog
 
     public static readonly ActionSpec OpenUrlSpec = new(
         Id: Command.OpenUrl,
+        Effect: "Open the link in your default browser.",
         Title: "Open Link",
         Kind: "Web",
         DefaultVerb: "Open",
@@ -294,6 +316,7 @@ internal static class ActionCatalog
 
     public static readonly ActionSpec OpenPathSpec = new(
         Id: Command.OpenPath,
+        Effect: "Open the selected path with its default app.",
         Title: "Open Path",
         Kind: "Folder",
         DefaultVerb: "Open",
@@ -303,6 +326,7 @@ internal static class ActionCatalog
 
     public static readonly ActionSpec WebSearchSpec = new(
         Id: Command.WebSearch,
+        Effect: "Send this query to your selected search engine.",
         Title: "Web Search",
         Kind: "Web",
         DefaultVerb: "Search",
@@ -312,6 +336,7 @@ internal static class ActionCatalog
 
     public static readonly ActionSpec LaunchAppSpec = new(
         Id: Command.LaunchApp,
+        Effect: "Launch the selected application.",
         Title: "App",
         Kind: "App",
         DefaultVerb: "Open",
@@ -320,6 +345,29 @@ internal static class ActionCatalog
         Run: item => WindowsActions.OpenShellTarget(item.Payload!));
 
     public static Suggestion[] Home => All.Where(x => x.ShowOnHome).Take(3).Select(x => x.ToSuggestion()).ToArray();
+
+    // These actions are scoped to a selected file and never participate in global search.
+    static readonly ActionSpec[] FileCommands =
+    [
+        new(Command.CopyFile, "Copy file", "Clipboard", "Copy", "Copy", ["clipboard"],
+            item => WindowsActions.CopyFile(item.Payload!), RestoreFocus: true, ShowsCopyFeedback: true, Effect: "Paste this file into another window after copying."),
+        new(Command.RevealFile, "Show in folder", "Explorer", "Show", "Folder", ["reveal", "explorer", "location"],
+            item => WindowsActions.RevealFile(item.Payload!), Effect: "Select the file in File Explorer."),
+        new(Command.OpenFile, "Open file", "File", "Open", "Open", ["launch"],
+            item => WindowsActions.OpenShellTarget(item.Payload!), Effect: "Open the file with its default app.")
+    ];
+
+    public static Suggestion[] ForFile(string path, string query)
+    {
+        var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return FileCommands.Where(spec =>
+        {
+            var loc = Localization.GetActiveActionLocale(spec.Id);
+            var text = string.Join(' ', new[] { spec.Title, spec.Kind, loc?.Title, loc?.Kind, loc?.DefaultVerb }
+                .Concat(spec.Aliases).Concat(loc?.Aliases ?? []));
+            return terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }).Select(spec => spec.ToSuggestion(payload: path)).ToArray();
+    }
 
     // Maps model command name -> (ActionSpec, deltaSign: 0 for direct/set, +1 for increase, -1 for decrease).
     static readonly Dictionary<string, (ActionSpec Spec, int DeltaSign)> ByModelCommand = BuildModelIndex();

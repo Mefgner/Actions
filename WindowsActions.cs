@@ -66,6 +66,15 @@ internal static class WindowsActions
             Clipboard.SetText(text);
     }
 
+    public static void CopyFile(string path) =>
+        Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { path });
+
+    public static void RevealFile(string path)
+    {
+        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        Process.Start(new ProcessStartInfo(explorer, $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
+    }
+
     public static void CleanClipboard()
     {
         if (Clipboard.ContainsText())
@@ -105,7 +114,7 @@ internal static class WindowsActions
         return (int)Math.Round(value * 100);
     });
 
-    static string DownloadsPath()
+    internal static string DownloadsPath()
     {
         SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, 0, out var path);
         try { return Marshal.PtrToStringUni(path) ?? throw new DirectoryNotFoundException(); }

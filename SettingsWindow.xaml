@@ -86,23 +86,30 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="10"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="10"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="Shortcut" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                    <TextBlock Grid.Row="0" x:Name="ShortcutLabel" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
                     <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ShortcutBox" Padding="8,5" SelectionChanged="ShortcutChanged"/>
 
-                    <TextBlock Grid.Row="2" Text="UI Language" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
-                    <ComboBox Grid.Row="2" Grid.Column="1" x:Name="LanguageBox" Padding="8,5" SelectionChanged="LanguageChanged"/>
+                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2">
+                        <CheckBox x:Name="DoubleAltBox" Foreground="{DynamicResource PrimaryText}" Checked="DoubleAltChanged" Unchecked="DoubleAltChanged"/>
+                        <CheckBox x:Name="ShowFilesBox" Margin="0,9,0,2" Foreground="{DynamicResource PrimaryText}" Checked="ShowFilesChanged" Unchecked="ShowFilesChanged"/>
+                    </StackPanel>
 
-                    <TextBlock Grid.Row="4" Text="Theme" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
-                    <ComboBox Grid.Row="4" Grid.Column="1" x:Name="ThemeBox" Padding="8,5" SelectionChanged="ThemeChanged">
+                    <TextBlock Grid.Row="4" Text="UI Language" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                    <ComboBox Grid.Row="4" Grid.Column="1" x:Name="LanguageBox" Padding="8,5" SelectionChanged="LanguageChanged"/>
+
+                    <TextBlock Grid.Row="6" Text="Theme" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                    <ComboBox Grid.Row="6" Grid.Column="1" x:Name="ThemeBox" Padding="8,5" SelectionChanged="ThemeChanged">
                         <ComboBoxItem Tag="system" Content="System (Auto)"/>
                         <ComboBoxItem Tag="light" Content="Light"/>
                         <ComboBoxItem Tag="dark" Content="Dark"/>
                     </ComboBox>
 
-                    <TextBlock Grid.Row="6" Text="Search Engine" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
-                    <ComboBox Grid.Row="6" Grid.Column="1" x:Name="SearchEngineBox" Padding="8,5" SelectionChanged="SearchEngineChanged"/>
+                    <TextBlock Grid.Row="8" Text="Search Engine" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                    <ComboBox Grid.Row="8" Grid.Column="1" x:Name="SearchEngineBox" Padding="8,5" SelectionChanged="SearchEngineChanged"/>
                 </Grid>
             </Border>
 

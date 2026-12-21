@@ -13,28 +13,62 @@ public partial class SettingsWindow : Window
     CancellationTokenSource? micTestCts;
     bool loading = true;
 
-    internal SettingsWindow(ShortcutPreset currentShortcut, Action<ShortcutPreset> switchShortcut, LocalWhisper? whisper, Action refreshTray)
+    readonly Func<bool, bool> setDoubleAltEnabled;
+
+    internal SettingsWindow(ShortcutPreset currentShortcut, Action<ShortcutPreset> switchShortcut, LocalWhisper? whisper,
+        Action refreshTray, bool doubleAltEnabled, Func<bool, bool> setDoubleAltEnabled)
     {
         this.switchShortcut = switchShortcut;
         this.whisper = whisper;
         this.refreshTray = refreshTray;
+        this.setDoubleAltEnabled = setDoubleAltEnabled;
         InitializeComponent();
-        LoadValues(currentShortcut);
+        DisplayShortcut(currentShortcut, doubleAltEnabled);
+        LoadValues();
         Closed += (_, _) => StopMicTest();
         loading = false;
     }
 
-    void LoadValues(ShortcutPreset currentShortcut)
+    void DoubleAltChanged(object sender, RoutedEventArgs e)
     {
-        var ui = Localization.Ui;
+        if (loading) return;
+        bool actual = setDoubleAltEnabled(DoubleAltBox.IsChecked == true);
+        if (DoubleAltBox.IsChecked == actual) return;
+        loading = true;
+        DoubleAltBox.IsChecked = actual;
+        loading = false;
+    }
 
-        ShortcutBox.Items.Clear();
-        foreach (var preset in ShortcutPresets.All)
+    void ShowFilesChanged(object sender, RoutedEventArgs e)
+    {
+        if (!loading) Localization.SaveShowFiles(ShowFilesBox.IsChecked == true);
+    }
+
+    internal void DisplayShortcut(ShortcutPreset currentShortcut, bool doubleAltEnabled)
+    {
+        bool wasLoading = loading;
+        loading = true;
+        var ui = Localization.Ui;
+        ShortcutLabel.Text = ui.TrayShortcut;
+        DoubleAltBox.IsChecked = doubleAltEnabled;
+        DoubleAltBox.Visibility = currentShortcut.IsDoubleAltOnly ? Visibility.Collapsed : Visibility.Visible;
+        DoubleAltBox.Content = ui.DoubleAlt;
+        if (ShortcutBox.Items.Count == 0)
+            foreach (var preset in ShortcutPresets.All)
+                ShortcutBox.Items.Add(new ComboBoxItem { Tag = preset });
+        foreach (ComboBoxItem item in ShortcutBox.Items)
         {
-            var item = new ComboBoxItem { Content = preset.FormatLabel(ui), Tag = preset };
-            ShortcutBox.Items.Add(item);
+            var preset = (ShortcutPreset)item.Tag;
+            item.Content = preset.FormatLabel(ui);
             if (preset.Id == currentShortcut.Id) ShortcutBox.SelectedItem = item;
         }
+        loading = wasLoading;
+    }
+
+    void LoadValues()
+    {
+        ShowFilesBox.Content = Localization.Ui.ShowFiles;
+        ShowFilesBox.IsChecked = Localization.ShowFiles;
 
         LanguageBox.Items.Clear();
         var enItem = new ComboBoxItem { Content = "English", Tag = "en" };
@@ -113,7 +147,12 @@ public partial class SettingsWindow : Window
     {
         if (loading) return;
         if (LanguageBox.SelectedItem is ComboBoxItem { Tag: string code })
+        {
             Localization.SetLanguage(code);
+            if (ShortcutBox.SelectedItem is ComboBoxItem { Tag: ShortcutPreset preset })
+                DisplayShortcut(preset, DoubleAltBox.IsChecked == true);
+            ShowFilesBox.Content = Localization.Ui.ShowFiles;
+        }
     }
 
     void ThemeChanged(object sender, SelectionChangedEventArgs e)

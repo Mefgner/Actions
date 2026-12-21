@@ -41,60 +41,36 @@ internal static class ThemeManager
         bool dark = ResolveDark(mode);
         var res = app.Resources;
 
-        if (dark)
+        void Pair(string key, string light, string night)
         {
-            SetBrush(res, "SurfaceBg", 0x1D, 0x20, 0x29);
-            SetBrush(res, "SurfaceBorder", 0x31, 0x36, 0x45);
-            SetBrush(res, "WindowBackdrop", 0x16, 0x19, 0x21);
-            SetBrush(res, "CardBg", 0x23, 0x27, 0x33);
-            SetBrush(res, "CardBorder", 0x34, 0x3A, 0x4A);
-            SetBrush(res, "PrimaryText", 0xEE, 0xF1, 0xF8);
-            SetBrush(res, "SecondaryText", 0x99, 0xA2, 0xB5);
-            SetBrush(res, "MutedText", 0x85, 0x8F, 0xA3);
-            SetBrush(res, "RuleColor", 0x2D, 0x32, 0x40);
-            SetBrush(res, "RowSelectedBg", 0x2A, 0x2F, 0x3E);
-            SetBrush(res, "RowHoverBg", 0x25, 0x29, 0x36);
-            SetBrush(res, "KeycapBg", 0x27, 0x2C, 0x39);
-            SetBrush(res, "KeycapBorder", 0x3B, 0x42, 0x54);
-            SetBrush(res, "KeycapText", 0xB2, 0xBA, 0xCC);
-            SetBrush(res, "SliderTrackBg", 0x34, 0x3A, 0x4B);
-            SetBrush(res, "AccentText", 0xA7, 0x8B, 0xFA);
-            SetBrush(res, "ActiveEditorBg", 0x27, 0x23, 0x3D);
-            SetBrush(res, "ActiveEditorBorder", 0x4B, 0x3E, 0x82);
-            SetBrush(res, "MicListenBg", 0x3A, 0x22, 0x22);
-            SetBrush(res, "MicListenBorder", 0x7A, 0x37, 0x32);
-            SetBrush(res, "ErrorText", 0xF8, 0x85, 0x72);
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#" + (dark ? night : light)));
+            brush.Freeze();
+            res[key] = brush;
         }
-        else
-        {
-            SetBrush(res, "SurfaceBg", 0xFE, 0xFE, 0xFF);
-            SetBrush(res, "SurfaceBorder", 0xE0, 0xE2, 0xE9);
-            SetBrush(res, "WindowBackdrop", 0xF6, 0xF7, 0xFA);
-            SetBrush(res, "CardBg", 0xF7, 0xF8, 0xFB);
-            SetBrush(res, "CardBorder", 0xE8, 0xEB, 0xF2);
-            SetBrush(res, "PrimaryText", 0x1F, 0x23, 0x30);
-            SetBrush(res, "SecondaryText", 0x59, 0x62, 0x76);
-            SetBrush(res, "MutedText", 0x74, 0x7E, 0x90);
-            SetBrush(res, "RuleColor", 0xEC, 0xEE, 0xF2);
-            SetBrush(res, "RowSelectedBg", 0xEE, 0xF1, 0xF7);
-            SetBrush(res, "RowHoverBg", 0xF6, 0xF7, 0xF9);
-            SetBrush(res, "KeycapBg", 0xF9, 0xFA, 0xFC);
-            SetBrush(res, "KeycapBorder", 0xDB, 0xDF, 0xE6);
-            SetBrush(res, "KeycapText", 0x69, 0x71, 0x83);
-            SetBrush(res, "SliderTrackBg", 0xE6, 0xE9, 0xF0);
-            SetBrush(res, "AccentText", 0x67, 0x44, 0xD4);
-            SetBrush(res, "ActiveEditorBg", 0xF4, 0xF1, 0xFF);
-            SetBrush(res, "ActiveEditorBorder", 0xD7, 0xCC, 0xFA);
-            SetBrush(res, "MicListenBg", 0xFF, 0xF1, 0xEE);
-            SetBrush(res, "MicListenBorder", 0xF6, 0xB8, 0xAB);
-            SetBrush(res, "ErrorText", 0xB2, 0x3F, 0x2B);
-        }
-    }
 
-    static void SetBrush(ResourceDictionary res, string key, byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        res[key] = brush;
+        Pair("SurfaceBg", "FBFBFA", "191A1C");
+        Pair("SurfaceBorder", "D4D4D2", "434447");
+        Pair("WindowBackdrop", "F3F3F2", "121214");
+        Pair("CardBg", "FBFBFA", "202123");
+        Pair("CardBorder", "E1E1DE", "393A3D");
+        Pair("PrimaryText", "19191B", "F4F4F3");
+        Pair("SecondaryText", "515155", "C3C4C8");
+        Pair("MutedText", "67676B", "ADAEB3");
+        Pair("RuleColor", "DEDEDD", "38383B");
+        Pair("FileChipBg", "EDEDEC", "2B2C2F");
+        Pair("RowSelectedBg", "0D121222", "0DFFFFFF");
+        Pair("QuietControl", "0D121424", "0EFFFFFF");
+        Pair("KeycapBg", "FAFAF9", "414245");
+        Pair("KeycapBorder", "C9C9C8", "56575C");
+        Pair("KeycapText", "29292B", "F1F1F1");
+        Pair("SliderTrackBg", "DCDCD9", "48494C");
+        Pair("AccentText", "A6360C", "FFA17C");
+        Pair("ActiveEditorBg", "F5F5F4", "27282A");
+        Pair("ActiveEditorBorder", "DADAD8", "414246");
+        Pair("MicListenBg", "FFEBE3", "49271D");
+        Pair("ErrorText", "B73213", "FFA58C");
+        Pair("GraphiteAccent", "FE5722", "FF703F");
+        Pair("GlassTint", "8AFAFAF8", "882B2B2F");
+        Pair("GlassLine", "C5FFFFFF", "6CFFFFFF");
     }
 }

@@ -10,7 +10,8 @@ using System.Threading;
 
 namespace Actions;
 
-internal sealed record ScenarioSuite(int DefaultReadVolume = 40, ScenarioCase[]? Scenarios = null);
+internal sealed record ScenarioSuite(int DefaultReadVolume = 40, ScenarioCase[]? Scenarios = null,
+    string[]? InstalledApps = null);
 
 internal sealed record ScenarioCase(
     string Input,
@@ -79,9 +80,12 @@ internal static class ScenarioChecks
             int defaultReadVolume = suite!.DefaultReadVolume;
             UsageHistory.ClearInMemoryForTest();
             Localization.Reload();
+            if (suite.InstalledApps != null) AppIndex.SetForTest(suite.InstalledApps);
+            else if (cases.Any(c => c.Expect == nameof(Command.LaunchApp))) AppIndex.Refresh();
 
             int pass = 0, partial = 0, fail = 0;
             int nLex = 0, nMl = 0, nHyb = 0, nNone = 0;
+            int modelTopGains = 0, modelTopLosses = 0;
             var issues = new List<string>();
             var sw = Stopwatch.StartNew();
 
@@ -127,6 +131,16 @@ internal static class ScenarioChecks
                     return (Hit: h, Target: target);
                 }).ToArray();
 
+                // Count changes to the first command separately from worker invocations.
+                bool CorrectTop(SearchHit[] hits) => sc.Expect == null ? hits.Length == 0 :
+                    hits.Length > 0 && string.Equals(hits[0].Item.Id.ToString(), sc.Expect, StringComparison.OrdinalIgnoreCase)
+                    && (sc.ExpectTitle == null || hits[0].Item.Title == sc.ExpectTitle);
+                if (usedModel && CorrectTop(lexical) != CorrectTop(finalHits))
+                {
+                    if (CorrectTop(finalHits)) modelTopGains++;
+                    else modelTopLosses++;
+                }
+
                 if (sc.Expect == null)
                 {
                     if (resolved.Length == 0)
@@ -168,7 +182,7 @@ internal static class ScenarioChecks
                     warns.Add($"t:{Fmt(matched.Target)}!={sc.TargetPercent}");
                 if (sc.ExpectTitle != null && matched.Hit.Item.Title != sc.ExpectTitle)
                     warns.Add($"title:{matched.Hit.Item.Title}!={sc.ExpectTitle}");
-                if (sc.RequireMl && !usedModel)
+                if (sc.RequireMl && !ml.Any(p => Search.FromModel(p.Command, p.Percent)?.Id == expectedId))
                     warns.Add("no-ml");
 
                 if (warns.Count == 0)
@@ -185,6 +199,7 @@ internal static class ScenarioChecks
             sw.Stop();
             var sb = new StringBuilder();
             sb.Append($"SCENARIOS: {cases.Length} | PASS: {pass} | PARTIAL: {partial} | FAIL: {fail} | lex={nLex} ml={nMl} hyb={nHyb} none={nNone} | {sw.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)}s");
+            sb.Append($" | model top-1 gains={modelTopGains} losses={modelTopLosses}");
             foreach (var line in issues)
                 sb.AppendLine().Append(line);
             File.WriteAllText(logPath, sb.ToString());

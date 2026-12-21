@@ -1,5 +1,6 @@
 {
   "defaultReadVolume": 40,
+  "installedApps": ["Steam", "SteamVR", "Discord", "Google Chrome"],
   "scenarios": [
     { "input": "", "expect": "Downloads" },
     { "input": "open downloads", "expect": "Downloads", "uiLang": "en", "expectTitle": "Downloads" },
@@ -57,6 +58,21 @@
     { "input": "тишина", "expect": "Mute", "requireMl": true },
     { "input": "хочу что-нибудь записать", "expect": "Notepad", "requireMl": true },
     { "input": "хочу посмотреть что скачал", "expect": "Downloads", "requireMl": true },
+    { "input": "я хочу что-то посчитать", "expect": "Calculator", "requireMl": true },
+    { "input": "мне нужно сложить несколько чисел", "expect": "Calculator", "requireMl": true },
+    { "input": "Я хочу умножить два числа", "expect": "Calculator", "requireMl": true },
+    { "input": "Мне нужно что-нибудь вычислить", "expect": "Calculator", "requireMl": true },
+    { "input": "хочу сложить вещи", "expect": null },
+    { "input": "не хочу ничего считать", "expect": null },
+    { "input": "как сложить два числа", "expect": null },
+    { "input": "открой стим", "expect": "LaunchApp", "expectTitle": "Steam" },
+    { "input": "октрой steam", "expect": "LaunchApp", "expectTitle": "Steam" },
+    { "input": "открой Steam", "expect": "LaunchApp", "expectTitle": "Steam" },
+    { "input": "октрой стим", "expect": "LaunchApp", "expectTitle": "Steam" },
+    { "input": "запусти дискорд", "expect": "LaunchApp", "expectTitle": "Discord" },
+    { "input": "открой хром", "expect": "LaunchApp", "expectTitle": "Google Chrome" },
+    { "input": "не открывай стим", "expect": null },
+    { "input": "закрой стим", "expect": null },
     { "input": "поставь громкость на 45 процентов", "expect": "Volume", "percent": 45, "requireMl": true },
     { "input": "сделай звук 30", "expect": "Volume", "percent": 30 },
 

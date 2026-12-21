@@ -14,7 +14,7 @@
 ### Current Runtime Setup
 - Instant fuzzy search runs first in C#. When there is no strong lexical match (`Score < 0.88`) and at least 4 characters are typed, [suggest.py](suggest.py) runs frozen MiniLM + the 4 attention heads and returns up to 3 scored candidates.
 - **Supported ML commands (10):** `OPEN_EDITOR`, `OPEN_CALCULATOR`, `OPEN_BROWSER`, `OPEN_SETTINGS`, `OPEN_DOWNLOADS`, `SET_AUDIO`, `INCREASE_AUDIO`, `DECREASE_AUDIO`, `MUTE_AUDIO`, `UNMUTE_AUDIO`. (`INCREASE_AUDIO` and `DECREASE_AUDIO` map into the single `Command.Volume` with relative `Delta`.)
-- **Semantic prototype fallback (`semantic_fallback`):** When attention heads are uncertain (`< 0.80`) on elliptical / verbless phrases (`no audio`, `without sound`, `тишина`), `suggest.py` compares the mean-pooled MiniLM embedding against compact **English-only prototypes**. Because MiniLM maps 50+ languages into one shared vector space, English prototypes generalize across languages without hardcoding non-English strings.
+- **Semantic fallback** compares a mean-pooled MiniLM embedding with English examples and optional `search.semanticExamples` in locale packs. The worker embeds these examples once at startup. Calculator matches require cosine similarity ≥ 0.81 and a lead ≥ 0.10 over the next command. A strong match can recover an unsupported action/object pair except for close and minimize.
 - **Fusion (`Search.Merge`):** Standalone ML requires confidence `≥ 0.80`; hybrid confirmation with a partial fuzzy hit activates at `≥ 0.50`. Negations and unsupported actions (`CLOSE_EDITOR`, etc.) are rejected cleanly.
 
 ### Memory Optimization (477 → 148 MiB active, 0 MiB idle)
@@ -43,7 +43,4 @@ Result: **~148 MiB Working Set (~159 MiB Private)** while active (~8–10 ms inf
 
 ---
 
-## 3. Future ML Direction
-- **Token-level slot/span extraction** on top of the frozen encoder for parameterized multi-argument commands (e.g., `"compress last 6 photos to 2 MB"`).
-- **Zero-shot catalog matching** (bi-encoder/cross-attention between query and `ActionCatalog` descriptions) so new actions work semantically without retraining fixed classes.
-- **Two-tier routing:** fast single-pass encoder (~10 ms) handles daily commands and only wakes a generative planner when `intent == MULTI`.
+See [model decisions](Project_Log/models.md) for migration constraints and [experiments](EXPERIMENTS.md#when-to-revisit-the-model) for proposed comparisons.

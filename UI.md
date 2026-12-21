@@ -1,15 +1,22 @@
 # Actions · UI
 
-**Style.** A crisp floating surface above the active window with clean typography, soft detached drop shadow, colorful 32×32 vector icons ([Artwork.xaml](Artwork.xaml)), calm row highlight, optional muted subtitle (`= 517.5`, URL, search query, local path), and an explicit action verb + `Enter` keycap on the right.
+Actions uses the Graphite 0.1 visual language, a quiet neutral interface with precise spacing, restrained color and responsive feedback. Keep the query anchored over an opaque center. The 4 DIP translucent rim uses a moving highlight and detached shadow. WPF does not blur the desktop.
 
-## Implemented Visual Details
-- **ClearType & detached shadow:** `DropShadowEffect` lives on an empty sibling `<Border>` behind `Surface` so WPF never rasterizes text into an offscreen effect bitmap. `Surface` enables `RenderOptions.ClearTypeHint="Enabled"` with `TextOptions.TextFormattingMode="Ideal"` and `TextOptions.TextRenderingMode="ClearType"`.
-- **Light / Dark / System Auto theme ([ThemeManager.cs](ThemeManager.cs)):** All surfaces, borders, text, keycaps, highlights, and `SettingsWindow` use `DynamicResource` brushes. `System (Auto)` tracks Windows `AppsUseLightTheme` live (including immediately after `Toggle Dark / Light Mode`).
-- **Argument adjustment highlight:** Entering slider mode (`Enter` or `Tab`) frames the slider bar in a soft accent card (`ActiveEditorBg` / `ActiveEditorBorder`), hides the query caret, shows `← ±1 → · 0–9`, and flips the row verb to `Apply ↵`.
-- **Voice feedback:** A subtle mic button sits beside `Esc` (hidden when voice is not installed) with a live 3px audio level bar directly under the input row while listening.
-- **Smooth entrance & copy flash:** 110 ms quadratic ease-out fade-in on `Present()`, and a 300 ms `Copied` verb flash before dismissing clipboard actions.
-- **Compact Settings window ([SettingsWindow.xaml](SettingsWindow.xaml)):** Consolidates Shortcut, UI Language, Theme, Search Engine, Start with Windows, Auto-listen, Microphone picker + live `Test Mic` meter, and Whisper Model in one clean dialog.
+- **Home.** One horizontal row of up to five compact file chips showing a Windows thumbnail or associated-program icon (with a Graphite badge fallback), filename and time/folder metadata — sized to show two full chips and half of the third when scrolling is possible. Three compact command rows show pinned choices first; installed apps show their Windows icons.
+- **Selection.** Repeat a soft gray fill on the microphone, file chips, active text-only category and selected row. Keep an icon-only circular close button at the right edge of the input row, with the Voice pill to its left when voice is available. Give every row the same full-width 44 DIP highlight with a short orange marker and inline return arrow. Reserve the footer for a result preview or key hints.
+- **Feedback.** The microphone and Voice label switch to a live waveform during capture. Keep typing responsive and respect reduced motion. Fade clipped files at the edges. Reveal the menu beside the metadata without shifting the name. Keep the extension visible even after moving a file into the query.
+- **Themes.** Check [light, dark and system colors](ThemeManager.cs), long Russian labels and keyboard-only use. Keep the shadow off the text layer.
 
-## Next Steps
-- Keep height transitions steady while typing and explore subtle list transitions.
-- Evaluate whether a first-run hint is needed so new users immediately remember `Alt + Space`.
+## Measurements
+
+| Element | Value in device-independent pixels |
+|---|---|
+| Floating shell | 546 wide, 4 rim, 20 outer and 16 inner radius |
+| Content | 18 inset, 10 gap, 1 separator |
+| Type | 19 input, 14 command, 12 secondary |
+| Selection | Edge-to-edge 44 row including the last result, 3 × 14 indicator |
+| Footer | 44 high, alternates between the effect of an action and keyboard hints |
+| Light / dark | Surface `#FBFBFA` / `#191A1C`, ink `#19191B` / `#F4F4F3` |
+| Feedback | Accent `#FE5722` / `#FF703F`, key travel 1–2, brief settling motion |
+
+See [UX](UX.md) for controls and [GraphiteIcons](GraphiteIcons.cs) for command glyphs.

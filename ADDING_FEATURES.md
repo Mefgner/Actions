@@ -2,9 +2,6 @@
 
 This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, Gemini Hydrogen / Helium, Flash-Lite) can safely add actions, languages, and features without breaking UX invariants or scattering edits across files.
 
-> [!IMPORTANT]
-> **Agent communication language:** Code, comments, and documentation in `apps/Actions` are **English-first**, **not** your conversation with the user. Always reply to the user in the language they write in (e.g., Russian if the user writes in Russian) — never slip into English in your chat replies just because the files and docs are in English.
-
 **Core language principle:** **English is the built-in core** of the app (UI defaults, action catalog, search grammar, base ML vocabulary). Every other language (`ru`, `uk`, `de`, `pl`, etc.) is an independent overlay in `locales/<lang>.json`.
 
 ---
@@ -17,7 +14,8 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 | `locales/<lang>.json` | Language overlays (UI strings, aliases, grammar, keyboard layout, ML `scriptChars`) | Translating a new action or adding a language |
 | `Localization.cs` | Loads `locales/*.json`, switches UI language, persists `.settings.json` | Almost never |
 | `WindowsActions.cs` | OS execution primitives (Shell, `.exe`, Core Audio) | Only when a new Windows API/COM helper is needed |
-| `Artwork.xaml` | 32×32 vector icons (`DrawingImage`) | Only when no existing icon fits |
+| `GraphiteIcons.cs` | Palette command glyphs | Only when no existing icon fits |
+| `Palette.Home.cs`, `RecentFiles.cs` | Home selection, pins, recent files and thumbnails | When changing the home screen |
 | `Search.cs` | Fuzzy search, overlay layout recovery, blocking guards, ML fusion | Only when changing search ranking or new argument types |
 | `InlineTools.cs` | Zero-dependency math formula parser & unit/hex/color/UUID converters | When adding inline calculators or converters |
 | `WebTools.cs` | Search engine presets, URL & local path detection | When adding search engines or URL rules |
@@ -30,8 +28,9 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 | `UsageHistory.cs` | Frecency top-3 home ranking & `↑` query recall (`history.json`) | Rarely |
 | `ThemeManager.cs` | `System (Auto)` / `Light` / `Dark` dynamic WPF brush palette | When adding themed UI colors |
 | `ShortcutPresets.cs` | Global hotkey presets (`Alt+Space`, `Ctrl+Space`, `Ctrl+Alt+Space`) & fallback order | Rarely |
+| `DoubleAltGesture.cs` | Left Alt tap timing and cancellation, independent of the selected chord | Gesture changes and tests in `Checks.cs` |
 | `StartupManager.cs` | Per-user Windows Startup (`HKCU\...\Run`) and self-uninstall helpers | Rarely |
-| `DECISIONS.md` | Settled product, UX, ML, and architecture decisions | Update whenever a major design decision changes |
+| [Project log](Project_Log/README.md) | Decisions, exclusions and development milestones by topic | Immediately on confirmation or verified delivery |
 | `Installer/` + `build-installer.ps1` | Native WPF `ActionsSetup` installer packaging into `dist\ActionsSetup\` | Only when changing install payload or setup UI |
 | `suggest.py` | Lightweight CPU MiniLM worker (reads `locales/*.json` automatically) | Enabling a newly supported trained ML command |
 | `pack_model.py` | Auto-packs compact ONNX + `vocab.tsv` into `.model/` | Rarely |
@@ -46,7 +45,7 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 
 1. **Reply in the user's language.** Keep code and docs in English, but never switch your chat responses to English when the user communicates in another language.
 2. **English core, non-English in `locales/*.json` only.** Never hardcode non-English strings inside `.cs`, `.xaml`, or `.py`.
-3. **No auto-execution.** An action runs only on explicit `Enter` or row click.
+3. **No auto-execution.** Require Enter, a row click or a file menu choice. Describe the effect in `ActionSpec.Effect` and localize it via `actions.<id>.effect`.
 4. **Max 3 results; clean empty state.** Return at most 3 items. Irrelevant queries and negations (`not ...`, `close ...`, `не ...`) must return an empty list.
 5. **Correct focus restoration.**
    - Launches a window/app/folder/settings → `RestoreFocus: false`.
@@ -56,7 +55,7 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 8. **No unrequested dependencies.** Do not add NuGet packages or heavy Python libraries without explicit approval.
 9. **Single source of truth.** Never duplicate `switch (item.Id)` blocks across `Palette.xaml.cs`, `Search.cs`, and `WindowsActions.cs` — declare behavior on `ActionSpec` in `ActionCatalog.cs`. For adjustable settings like Volume/Brightness, keep **one** command with `IncreaseAliases`/`DecreaseAliases` and `ModelIncreaseCommand`/`ModelDecreaseCommand` instead of separate Up/Down commands.
 10. **Theme-safe UI.** Use `{DynamicResource ...}` brushes from `ThemeManager.cs` instead of hardcoded Light-only colors in `Palette.xaml` and `SettingsWindow.xaml`.
-11. **Rare, intentional doc sync.** Do not churn docs on trivial fixes, but whenever a completed task changes a settled decision, user flow, module map, or ML/voice setup, briefly update the matching doc (`DECISIONS.md`, `UX.md`, `UI.md`, `Architecture.md`, `ML.md`, `README.md`) as noted in [AGENTS.md](AGENTS.md).
+11. **Documentation.** Follow the [project log and document ownership rules](AGENTS.md#3-project-log). Record confirmed decisions during discussion. Update the relevant specifications when behavior changes.
 
 ---
 
@@ -92,7 +91,7 @@ Available helpers in `WindowsActions`:
 - `WindowsActions.OpenDownloads()` — system Downloads folder
 - `WindowsActions.SetVolume(int)` / `WindowsActions.SetMute(bool)` — Core Audio
 
-Available icon keys in `Artwork.xaml`:
+Example icon keys in `GraphiteIcons.cs` include
 `Folder`, `Speaker`, `Mute`, `Calc`, `Note`, `Settings`, `Mic`.
 
 ### Step 3 (Optional). Add translations/aliases in `locales/*.json`
@@ -130,12 +129,11 @@ Check(Search.Find("task manager").First().Id == Command.TaskManager, "en task ma
 
 ---
 
-## 5. Recipe C: Add a Vector Icon in `Artwork.xaml`
+## 5. Recipe C · Add a command icon
 
-1. Copy the closest `<DrawingImage x:Key="...">` block in `Artwork.xaml`.
-2. Keep the transparent `32×32` canvas (`Geometry="M0,0 H32 V32 H0Z"`).
-3. Use the shared rounded tile `M10,1 L22,1 Q31,1 31,10 L31,22 Q31,31 22,31 L10,31 Q1,31 1,22 L1,10 Q1,1 10,1Z` with a linear gradient and a crisp white glyph inside.
-4. Inspect `.check/*.png` after running `--check`.
+1. Reuse an existing glyph or add an `Icon(...)` geometry in `GraphiteIcons.cs` on the same 24-unit grid.
+2. Use the key in the action spec. The palette supplies the shared stroke and theme color.
+3. Check both themes in the images generated by `--check`.
 
 ---
 
@@ -169,7 +167,7 @@ To add e.g. Ukrainian (`uk`), German (`de`), or Polish (`pl`):
 
 ## 8. Mandatory Verification (Definition of Done)
 
-Run from `apps/Actions` in PowerShell:
+Run from the repository root in PowerShell:
 
 ```powershell
 dotnet build -c Release
@@ -191,6 +189,7 @@ Get-Content .\.check\window.txt
 A task is complete only when:
 - `dotnet build -c Release` succeeds with `0 Warning(s)` and `0 Error(s)`.
 - `check.txt` reports `OK - ... MiniLM CPU integration OK.`
+- `scenarios.txt` reports no `FAIL` or `PARTIAL`.
 - All new tests in `Checks.cs` pass.
 
 ---
@@ -199,7 +198,7 @@ A task is complete only when:
 
 Copy and fill in `<task>`:
 
-> Read `apps/Actions/ADDING_FEATURES.md` and follow its rules and recipes strictly.
+> Read `AGENTS.md` and `ADDING_FEATURES.md` in the Actions repository and follow its rules and recipes strictly.
 > Task: `<one sentence describing what to add>`.
 > Keep code and docs English-first (non-English only in `locales/*.json`), **but reply to me in the same language I am writing in**. Do not add dependencies.
-> Finish by running `dotnet build -c Release`, `--check`, and `--check-model`, and show the contents of `check.txt`.
+> Finish by running `dotnet build -c Release`, `--check`, `--check-model` and `--check-scenarios`, and show the contents of `check.txt` and `scenarios.txt`.

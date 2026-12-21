@@ -23,6 +23,8 @@ public partial class App : Application
     Forms.NotifyIcon? tray;
     nint handle;
     bool registered;
+    bool doubleAltEnabled;
+    readonly DoubleAltGesture doubleAlt = new();
     ShortcutPreset activeShortcut = ShortcutPresets.Default;
     HwndSourceHook? shortcutHook;
     LocalModel? model;
@@ -104,11 +106,15 @@ public partial class App : Application
         handle = new WindowInteropHelper(palette).EnsureHandle();
         shortcutHook = (nint hwnd, int message, nint w, nint l, ref bool handled) =>
         {
-            if (message == 0x0312 && w == Shortcut)
+            if (message == 0x00FF && doubleAltEnabled)
+            {
+                ProcessRawKeyboard(l);
+                return 0;
+            }
+            if (message == 0x0312 && w == Shortcut && registered && !activeShortcut.IsDoubleAltOnly)
             {
                 handled = true;
-                if (palette.IsVisible) palette.Dismiss();
-                else palette.Present();
+                TogglePalette();
             }
             return 0;
         };
@@ -137,10 +143,15 @@ public partial class App : Application
         {
             palette.Opacity = 0;
             palette.ShowActivated = false;
-            Dispatcher.BeginInvoke(() => Shutdown(Checks.WindowCycle(palette, registered, shortcutHook, handle, log)));
+            Dispatcher.BeginInvoke(async () =>
+            {
+                await palette.LoadFilesAsync();
+                Shutdown(Checks.WindowCycle(palette, registered, shortcutHook, handle, doubleAltEnabled, ProcessKey, activeShortcut, TryShortcut, log));
+            });
             return;
         }
 
+        if (background) _ = palette.LoadFilesAsync();
         if (!background)
         {
             palette.Present();
@@ -163,49 +174,68 @@ public partial class App : Application
     void RegisterInitialShortcut()
     {
         var preferred = ShortcutPresets.Find(Localization.LoadSavedShortcut());
+        if (preferred.IsDoubleAltOnly && TryShortcut(preferred)) return;
         foreach (var preset in ShortcutPresets.FallbackOrder(preferred))
+            if (TryShortcut(preset)) break;
+        if (Localization.LoadDoubleAltEnabled()) ConfigureDoubleAlt(true);
+    }
+
+    bool ConfigureDoubleAlt(bool enabled)
+    {
+        if (enabled == doubleAltEnabled) return true;
+        if (!RegisterRawKeyboard(enabled ? handle : 0)) return false;
+        doubleAltEnabled = enabled;
+        doubleAlt.Reset();
+        return true;
+    }
+
+    // Only chord presets own a WM_HOTKEY registration. Raw Input handles the gesture.
+    bool TryShortcut(ShortcutPreset next)
+    {
+        if (registered && activeShortcut == next) return true;
+        if (next.IsDoubleAltOnly)
         {
-            if (RegisterHotKey(handle, Shortcut, preset.Modifiers, preset.Key))
+            bool hadGesture = doubleAltEnabled;
+            if (!ConfigureDoubleAlt(true)) return false;
+            if (registered && !UnregisterHotKey(handle, Shortcut))
             {
-                activeShortcut = preset;
-                registered = true;
-                return;
+                ConfigureDoubleAlt(hadGesture);
+                return false;
             }
         }
-        activeShortcut = preferred;
-        registered = false;
+        else
+        {
+            bool hadChord = registered && !activeShortcut.IsDoubleAltOnly;
+            if (hadChord && !UnregisterHotKey(handle, Shortcut)) return false;
+            if (!RegisterHotKey(handle, Shortcut, next.Modifiers, next.Key))
+            {
+                if (hadChord) registered = RegisterHotKey(handle, Shortcut, activeShortcut.Modifiers, activeShortcut.Key);
+                return false;
+            }
+            if (activeShortcut.IsDoubleAltOnly && !ConfigureDoubleAlt(false))
+            {
+                UnregisterHotKey(handle, Shortcut);
+                return false;
+            }
+        }
+        activeShortcut = next;
+        registered = true;
+        doubleAlt.Reset();
+        return true;
     }
 
     void SwitchShortcut(ShortcutPreset next)
     {
-        if (registered && activeShortcut.Id == next.Id) return;
-        var previous = activeShortcut;
-        bool wasRegistered = registered;
-        if (wasRegistered)
+        bool success = TryShortcut(next);
+        if (success)
         {
-            UnregisterHotKey(handle, Shortcut);
-            registered = false;
-        }
-
-        if (RegisterHotKey(handle, Shortcut, next.Modifiers, next.Key))
-        {
-            activeShortcut = next;
-            registered = true;
             Localization.SaveShortcut(next.Id);
-            palette?.ApplyLanguage(registered, activeShortcut);
-            RebuildTray();
-            return;
-        }
-
-        // Restore previous working shortcut if the chosen one is occupied by another app.
-        if (wasRegistered && RegisterHotKey(handle, Shortcut, previous.Modifiers, previous.Key))
-        {
-            activeShortcut = previous;
-            registered = true;
+            Localization.SaveDoubleAltEnabled(doubleAltEnabled);
         }
         palette?.ApplyLanguage(registered, activeShortcut);
+        settingsWindow?.DisplayShortcut(activeShortcut, doubleAltEnabled);
         RebuildTray();
-
+        if (success) return;
         var ui = Localization.Ui;
         tray?.ShowBalloonTip(3000, "Actions",
             Localization.FormatTemplate(ui.ShortcutBusy, next.FormatLabel(ui)),
@@ -217,6 +247,7 @@ public partial class App : Application
         if (tray == null || palette == null) return;
         var ui = Localization.Ui;
         var label = activeShortcut.FormatLabel(ui);
+        if (doubleAltEnabled && !activeShortcut.IsDoubleAltOnly) label += "  /  Alt × 2";
         var oldMenu = tray.ContextMenuStrip;
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(registered ? Localization.FormatTemplate(ui.TrayShowShortcut, label) : ui.TrayShow,
@@ -281,6 +312,13 @@ public partial class App : Application
             item.Click += (_, _) => SwitchShortcut(chosen);
             shortcutMenu.DropDownItems.Add(item);
         }
+        if (!activeShortcut.IsDoubleAltOnly)
+        {
+            shortcutMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
+            var extra = new Forms.ToolStripMenuItem(ui.DoubleAlt) { Checked = doubleAltEnabled };
+            extra.Click += (_, _) => SetDoubleAltEnabled(!doubleAltEnabled);
+            shortcutMenu.DropDownItems.Add(extra);
+        }
         menu.Items.Add(shortcutMenu);
 
         if (Localization.Overlays.Count > 0)
@@ -308,11 +346,47 @@ public partial class App : Application
             settingsWindow.Activate();
             return;
         }
-        settingsWindow = new SettingsWindow(activeShortcut, SwitchShortcut, whisper, RebuildTray);
+        settingsWindow = new SettingsWindow(activeShortcut, SwitchShortcut, whisper, RebuildTray, doubleAltEnabled, SetDoubleAltEnabled);
         settingsWindow.Closed += (_, _) => settingsWindow = null;
         settingsWindow.Show();
         settingsWindow.Activate();
     }
+
+    void TogglePalette()
+    {
+        if (palette?.IsVisible == true) palette.Dismiss();
+        else palette?.Present();
+    }
+
+    bool SetDoubleAltEnabled(bool enabled)
+    {
+        if (activeShortcut.IsDoubleAltOnly || !ConfigureDoubleAlt(enabled)) return doubleAltEnabled;
+        Localization.SaveDoubleAltEnabled(enabled);
+        settingsWindow?.DisplayShortcut(activeShortcut, enabled);
+        RebuildTray();
+        return enabled;
+    }
+
+    void ProcessRawKeyboard(nint rawInput)
+    {
+        const uint ridInput = 0x10000003;
+        uint size = RawKeyboardSize;
+        if (GetRawInputData(rawInput, ridInput, out var input, ref size, RawHeaderSize) != RawKeyboardSize
+            || input.Header.Type != 1) return;
+        ProcessKey(input.Key.VirtualKey, input.Key.Flags, GetMessageTime());
+    }
+
+    void ProcessKey(ushort key, ushort flags, long timestamp)
+    {
+        if (!doubleAltEnabled) return;
+        const ushort keyBreak = 1, extended = 2;
+        bool modifiers = key is 0x12 or 0xA4 &&
+            (IsDown(0x11) || IsDown(0x10) || IsDown(0x5B) || IsDown(0x5C) || IsDown(0xA5));
+        if (doubleAlt.Process(key, (flags & extended) != 0, (flags & keyBreak) != 0, modifiers, timestamp))
+            TogglePalette();
+    }
+
+    static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
 
     static void AddLanguageItem(Forms.ToolStripMenuItem parent, string label, string code)
     {
@@ -334,7 +408,8 @@ public partial class App : Application
     {
         SystemEvents.UserPreferenceChanged -= OnSystemThemeChanged;
         Localization.LanguageChanged -= RebuildTray;
-        if (registered) UnregisterHotKey(handle, Shortcut);
+        if (registered && !activeShortcut.IsDoubleAltOnly) UnregisterHotKey(handle, Shortcut);
+        if (doubleAltEnabled) RegisterRawKeyboard(0);
         whisper?.Dispose();
         model?.Dispose();
         subscription?.Unregister(null);
@@ -353,4 +428,19 @@ public partial class App : Application
 
     [DllImport("user32.dll")] static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(nint hwnd, int id);
+    [StructLayout(LayoutKind.Sequential)] struct RawInputHeader { public uint Type, Size; public nint Device, WParam; }
+    [StructLayout(LayoutKind.Sequential)] struct RawKeyboard { public ushort MakeCode, Flags, Reserved, VirtualKey; public uint Message, ExtraInformation; }
+    [StructLayout(LayoutKind.Sequential)] struct RawKeyboardInput { public RawInputHeader Header; public RawKeyboard Key; }
+    static readonly uint RawKeyboardSize = (uint)Marshal.SizeOf<RawKeyboardInput>();
+    static readonly uint RawHeaderSize = (uint)Marshal.SizeOf<RawInputHeader>();
+    [StructLayout(LayoutKind.Sequential)] struct RawInputDevice { public ushort UsagePage, Usage; public uint Flags; public nint Target; }
+    [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterRawInputDevices([In] RawInputDevice[] devices, uint count, uint size);
+    [DllImport("user32.dll", SetLastError = true)] static extern uint GetRawInputData(nint rawInput, uint command, out RawKeyboardInput data, ref uint size, uint headerSize);
+    [DllImport("user32.dll")] static extern uint GetMessageTime();
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    static bool RegisterRawKeyboard(nint target)
+    {
+        var device = new RawInputDevice { UsagePage = 1, Usage = 6, Flags = target == 0 ? 1u : 0x100u, Target = target };
+        return RegisterRawInputDevices([device], 1, (uint)Marshal.SizeOf<RawInputDevice>());
+    }
 }

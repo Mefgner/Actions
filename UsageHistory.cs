@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Actions;
 
-internal sealed record UsageEntry(int Count, long LastUtcSeconds);
+internal sealed record UsageEntry(int Count, long LastUtcSeconds, long Sequence = 0);
 
 /// <summary>
 /// Tracks command frecency (frequency + recency) and recent query history in %LocalAppData%\Actions\history.json.
@@ -16,6 +16,24 @@ internal static class UsageHistory
     static readonly Dictionary<string, UsageEntry> stats = new(StringComparer.OrdinalIgnoreCase);
     static readonly List<string> recentQueries = [];
     static bool loaded;
+    static readonly List<Command> pins = [];
+    static bool inMemory;
+    public static int PinCount => pins.Count;
+    public static bool IsPinned(Command id) => pins.Contains(id);
+    public static bool CanPin(Suggestion item) => ActionCatalog.All.Contains(item.Spec)
+        && item.Percent == null && item.Delta == null && item.Payload == null;
+
+    public static bool TogglePin(Command id)
+    {
+        EnsureLoaded();
+        if (!pins.Remove(id))
+        {
+            if (pins.Count >= 3 || !ActionCatalog.All.Any(a => a.Id == id)) return false;
+            pins.Add(id);
+        }
+        if (!inMemory) Localization.SavePins(string.Join(',', pins));
+        return true;
+    }
 
     public static IReadOnlyList<string> RecentQueries => recentQueries;
 
@@ -23,6 +41,9 @@ internal static class UsageHistory
     {
         if (loaded) return;
         loaded = true;
+        foreach (var name in Localization.LoadPins().Split(',', StringSplitOptions.RemoveEmptyEntries))
+            if (pins.Count < 3 && Enum.TryParse<Command>(name, out var id) &&
+                ActionCatalog.All.Any(a => a.Id == id) && !pins.Contains(id)) pins.Add(id);
         try
         {
             var path = HistoryPath();
@@ -49,11 +70,25 @@ internal static class UsageHistory
 
         EnsureLoaded();
         string key = item.Id.ToString();
+        // Existing histories have second precision. Break ties even for rapid repeats.
+        long sequence = stats.Values.Select(entry => entry.Sequence).DefaultIfEmpty().Max() + 1;
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        stats[key] = stats.TryGetValue(key, out var prev)
-            ? new UsageEntry(prev.Count + 1, now)
-            : new UsageEntry(1, now);
+        stats[key] = new UsageEntry((stats.GetValueOrDefault(key)?.Count ?? 0) + 1, now, sequence);
         Save();
+    }
+
+    public static Suggestion[] RecentCommands()
+    {
+        EnsureLoaded();
+        return ActionCatalog.All.Where(spec => !IsPinned(spec.Id) && stats.ContainsKey(spec.Id.ToString()))
+            .Select(spec => (spec, usage: stats[spec.Id.ToString()]))
+            .Where(item => item.usage.Count > 0 && item.usage.LastUtcSeconds is > 0 and <= 253402300799)
+            .OrderByDescending(item => item.usage.LastUtcSeconds).ThenByDescending(item => item.usage.Sequence)
+            .Take(3).Select(item =>
+            {
+                var time = DateTimeOffset.FromUnixTimeSeconds(item.usage.LastUtcSeconds).LocalDateTime;
+                return item.spec.ToSuggestion(subtitle: time.ToString(time.Date == DateTime.Today ? "HH:mm" : "dd.MM.yyyy  HH:mm"));
+            }).ToArray();
     }
 
     /// <summary>
@@ -62,7 +97,7 @@ internal static class UsageHistory
     public static Suggestion[] GetHomeSuggestions()
     {
         EnsureLoaded();
-        if (stats.Count == 0) return ActionCatalog.Home;
+        if (stats.Count == 0 && pins.Count == 0) return ActionCatalog.Home;
 
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var ranked = stats
@@ -86,7 +121,9 @@ internal static class UsageHistory
             if (!ranked.Contains(def)) ranked.Add(def);
         }
 
-        return ranked.Take(3).Select(s => s.ToSuggestion()).ToArray();
+        return pins.Select(id => ActionCatalog.All.First(a => a.Id == id))
+            .Concat(ranked.Where(spec => !IsPinned(spec.Id)))
+            .Take(3).Select(s => s.ToSuggestion()).ToArray();
     }
 
     /// <summary>
@@ -94,6 +131,8 @@ internal static class UsageHistory
     /// </summary>
     internal static void ClearInMemoryForTest()
     {
+        inMemory = true;
+        pins.Clear();
         loaded = true;
         stats.Clear();
         recentQueries.Clear();
@@ -107,6 +146,7 @@ internal static class UsageHistory
 
     static void Save()
     {
+        if (inMemory) return;
         try
         {
             var path = HistoryPath();

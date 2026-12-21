@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -15,22 +16,43 @@ using System.Windows.Threading;
 
 namespace Actions;
 
-internal record Row(Suggestion Item, ImageSource Image, bool Selected, string Verb);
+internal sealed class Row(Suggestion item, bool selected, string verb) : INotifyPropertyChanged
+{
+    public Suggestion Item { get; private set; } = item;
+    public Geometry Glyph => GraphiteIcons.For(Item.Icon);
+    public ImageSource? AppIcon => Item.Id == Command.LaunchApp && !string.IsNullOrEmpty(Item.Payload)
+        ? RecentFiles.TryShellIcon(Item.Payload)
+        : null;
+    public bool CanPin => UsageHistory.CanPin(Item);
+    public bool IsPinned => CanPin && UsageHistory.IsPinned(Item.Id);
+    public string PinHint => (IsPinned ? Localization.Ui.Unpin : Localization.Ui.Pin) + "  ·  Ctrl+P";
+    public bool Selected { get; private set; } = selected;
+    public string Verb { get; private set; } = verb;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void Update(Suggestion next, bool isSelected, string nextVerb)
+    {
+        Item = next;
+        Selected = isSelected;
+        Verb = nextVerb;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+    }
+}
 
 internal enum VoiceState { Idle, Listening, Recognizing }
 
 public partial class Palette : Window
 {
-    static readonly Brush CaretBrushActive = new SolidColorBrush(Color.FromRgb(0xF3, 0x57, 0x38));
-    static readonly Brush MicListenGlyph = new SolidColorBrush(Color.FromRgb(0xE0, 0x47, 0x2D));
-    static readonly Brush MicBusyGlyph = new SolidColorBrush(Color.FromRgb(0x67, 0x44, 0xEB));
+    static readonly Brush CaretBrushActive = new SolidColorBrush(Color.FromRgb(0xFE, 0x57, 0x22));
 
     readonly DispatcherTimer timer = new();
     long lastSearch;
-    SearchHit[] hits = [];
+    string? modelRowsQuery;
     Suggestion[] items = [];
     int selected;
-    Command? pinned;
+    (Command, string?)? pinned;
+    static (Command, string?) Identity(Suggestion item) =>
+        (item.Id, item.Id == Command.LaunchApp ? item.Payload : null);
     bool editing;
     bool syncingQuery;
     string digitBuffer = "";
@@ -83,6 +105,7 @@ public partial class Palette : Window
     internal Action? OnPresent;
     internal bool EnableWebFallback = true;
     string? copiedVerbOverride;
+    int copyGeneration;
     nint previous;
     internal Action<Suggestion> Execute = WindowsActions.Execute;
     internal Func<int> ReadVolume = WindowsActions.ReadVolume;
@@ -105,10 +128,11 @@ public partial class Palette : Window
         if (shortcut != null) activeShortcut = shortcut;
         var ui = Localization.Ui;
         UpdateVoiceVisuals();
-        ShortcutHint.Text = registered
+        Lens.ToolTip = registered
             ? Localization.FormatTemplate(ui.ShortcutHint, activeShortcut.FormatLabel(ui))
             : ui.TrayOnlyHint;
         EscapeButton.ToolTip = ui.HideTooltip;
+        AutomationProperties.SetName(EscapeButton, ui.HideTooltip);
         AutomationProperties.SetName(Query, ui.QueryName);
         AutomationProperties.SetName(Volume, ui.VolumeName);
         Refresh();
@@ -125,6 +149,10 @@ public partial class Palette : Window
             var screen = System.Windows.Forms.Screen.FromHandle(previous);
             var area = screen.WorkingArea;
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
+            file = null;
+            showRecent = false;
+            FocusTile(-1);
+            ResetRailScroll();
             Query.Clear();
             pinned = null;
             historyIndex = -1;
@@ -132,12 +160,14 @@ public partial class Palette : Window
             // Move to the destination monitor before using its DPI.
             SetWindowPos(hwnd, 0, area.Left + area.Width / 2, area.Top + area.Height / 4, 0, 0, 0x15);
             var scale = GetDpiForWindow(hwnd) / 96.0;
-            Width = Math.Min(628, area.Width / scale);
+            Width = Math.Min(596, area.Width / scale);
+            int top = Math.Clamp(area.Height - (int)(450 * scale), 0, area.Height / 4);
             SetWindowPos(hwnd, 0, area.Left + (area.Width - (int)(Width * scale)) / 2,
-                area.Top + area.Height / 4, 0, 0, 0x15);
-            bool animate = ShowActivated && Opacity > 0;
+                area.Top + top, 0, 0, 0x15);
+            bool animate = ShowActivated && Opacity > 0 && SystemParameters.ClientAreaAnimation;
             if (animate) Opacity = 0.01;
             Show();
+            if (ShowActivated) _ = LoadFilesAsync();
             if (animate)
             {
                 BeginAnimation(OpacityProperty, new DoubleAnimation(0.01, 1.0, TimeSpan.FromMilliseconds(110))
@@ -153,14 +183,14 @@ public partial class Palette : Window
             Keyboard.Focus(Query);
         }
         if (voiceAvailable && Transcribe != null && IsAutoListenEnabled?.Invoke() == true && Query.Text == "")
-        {
-            WarmUpVoice?.Invoke();
             StartListening();
-        }
     }
 
     internal void Dismiss(bool restore = true)
     {
+        copyGeneration++;
+        loadingFiles?.Cancel();
+        loadingFiles = null;
         timer.Stop();
         CancelPrediction();
         StopListening();
@@ -184,6 +214,7 @@ public partial class Palette : Window
         var cts = new CancellationTokenSource();
         voiceCts = cts;
         SetVoiceState(VoiceState.Listening);
+        WarmUpVoice?.Invoke();
         _ = ListenLoopAsync(cts);
     }
 
@@ -199,7 +230,7 @@ public partial class Palette : Window
             SetVoiceState(VoiceState.Idle);
     }
 
-    void SetVoiceState(VoiceState state)
+    internal void SetVoiceState(VoiceState state)
     {
         voiceState = state;
         UpdateVoiceVisuals();
@@ -212,32 +243,17 @@ public partial class Palette : Window
         {
             VoiceState.Listening => ui.ListeningHint,
             VoiceState.Recognizing => ui.RecognizingHint,
-            _ => ui.Hint
+            _ => file == null ? ui.Hint : ui.ActionHint
         };
         MicButton.ToolTip = voiceState == VoiceState.Idle ? ui.MicTooltip : ui.MicStopTooltip;
-        switch (voiceState)
-        {
-            case VoiceState.Listening:
-                MicChip.SetResourceReference(Border.BackgroundProperty, "MicListenBg");
-                MicChip.SetResourceReference(Border.BorderBrushProperty, "MicListenBorder");
-                MicGlyph.Stroke = MicListenGlyph;
-                VoiceMeterHost.Visibility = Visibility.Visible;
-                break;
-            case VoiceState.Recognizing:
-                MicChip.SetResourceReference(Border.BackgroundProperty, "ActiveEditorBg");
-                MicChip.SetResourceReference(Border.BorderBrushProperty, "ActiveEditorBorder");
-                MicGlyph.Stroke = MicBusyGlyph;
-                VoiceMeterHost.Visibility = Visibility.Collapsed;
-                VoiceMeterFill.Width = 0;
-                break;
-            default:
-                MicChip.SetResourceReference(Border.BackgroundProperty, "KeycapBg");
-                MicChip.SetResourceReference(Border.BorderBrushProperty, "KeycapBorder");
-                MicGlyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "KeycapText");
-                VoiceMeterHost.Visibility = Visibility.Collapsed;
-                VoiceMeterFill.Width = 0;
-                break;
-        }
+        AutomationProperties.SetName(MicButton, (string)MicButton.ToolTip);
+        bool active = voiceState != VoiceState.Idle;
+        MicLabel.Text = ui.VoiceLabel;
+        MicLabel.Visibility = MicGlyph.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        Wave.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        MicButton.SetResourceReference(BackgroundProperty, active ? "MicListenBg" : "QuietControl");
+        bool animate = SystemParameters.ClientAreaAnimation && IsVisible;
+        WaveScale.ScaleY = active && animate ? .6 : 1;
     }
 
     async Task ListenLoopAsync(CancellationTokenSource cts)
@@ -248,7 +264,7 @@ public partial class Palette : Window
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (voiceCts == cts && voiceState == VoiceState.Listening)
-                        VoiceMeterFill.Width = Math.Max(4, VoiceMeterHost.ActualWidth * level);
+                        WaveScale.ScaleY = SystemParameters.ClientAreaAnimation ? .35 + Math.Min(.8, level * 2) : 1;
                 }));
             if (cts.IsCancellationRequested || wav == null || voiceCts != cts)
             {
@@ -267,7 +283,7 @@ public partial class Palette : Window
                     Query.Text = text;
                     Query.CaretIndex = text.Length;
                     Hint.Visibility = Visibility.Hidden;
-                    ShortcutHint.Visibility = Visibility.Collapsed;
+                    FocusTile(-1);
                 }
                 finally { syncingQuery = false; }
                 Refresh();
@@ -288,13 +304,13 @@ public partial class Palette : Window
         if (syncingQuery) return;
         StopListening();
         Hint.Visibility = Query.Text == "" ? Visibility.Visible : Visibility.Hidden;
-        ShortcutHint.Visibility = Query.Text == "" ? Visibility.Visible : Visibility.Collapsed;
+        if (Query.Text.Length != 0) FocusTile(-1);
         CancelPrediction();
         Adjusting = false;
         Editor.Visibility = Error.Visibility = Visibility.Collapsed;
         pending = true;
         Results.IsHitTestVisible = false;
-        if (Query.Text.Length <= 1 || Environment.TickCount64 - lastSearch >= 200)
+        if (Shelf.IsVisible || Query.Text.Length <= 1 || Environment.TickCount64 - lastSearch >= 200)
         {
             Refresh();
             return;
@@ -306,24 +322,55 @@ public partial class Palette : Window
 
     internal void Refresh()
     {
+        copyGeneration++;
         timer.Stop();
         CancelPrediction();
+        Adjusting = false;
         lastSearch = Environment.TickCount64;
-        hits = Search.FindScored(Query.Text);
-        items = hits.Select(x => x.Item).ToArray();
+        bool recent = Home && showRecent;
+        var hits = file == null && !recent ? Search.FindScored(Query.Text) : Array.Empty<SearchHit>();
+        items = recent ? UsageHistory.RecentCommands() :
+            file != null ? ActionCatalog.ForFile(file.FilePath, Query.Text) : hits.Select(x => x.Item).ToArray();
         copiedVerbOverride = null;
         pending = false;
         Results.IsHitTestVisible = true;
         Error.Visibility = Visibility.Collapsed;
-        Adjusting = false;
         UpdateSelection();
+        UpdateHome();
+        if (recent || file != null)
+        {
+            modelRowsQuery = null;
+            RenderRows();
+            if (file != null && items.Length == 0) ShowError(Localization.Ui.NoFileMatch);
+            return;
+        }
 
         bool waitingForModel = Predict != null && Search.NeedsModel(Query.Text, hits);
-        if (items.Length == 0 && !waitingForModel && EnableWebFallback)
-            ApplyWebFallback();
+        bool previewOnly = items.Length == 0 && waitingForModel;
+        if (previewOnly && modelRowsQuery != null &&
+            (Query.Text.StartsWith(modelRowsQuery, StringComparison.OrdinalIgnoreCase) ||
+             modelRowsQuery.StartsWith(Query.Text, StringComparison.OrdinalIgnoreCase)))
+        {
+            // Keep the last prediction visible through nearby edits, but never execute it.
+            Results.IsHitTestVisible = false;
+        }
+        else if (previewOnly && EnableWebFallback &&
+            Results.Items.Count == 1 && Results.Items[0] is Row { Item.Id: Command.WebSearch } web &&
+            Search.BuildWebFallback(Query.Text) is { } preview)
+        {
+            // Keep the search row painted while the model runs. No action is armed yet.
+            Results.IsHitTestVisible = false;
+            web.Update(preview, true, preview.Verb);
+        }
+        else
+        {
+            modelRowsQuery = null;
+            if (items.Length == 0 && !waitingForModel && EnableWebFallback)
+                ApplyWebFallback();
+            RenderRows();
+        }
 
-        RenderRows();
-
+        if (!Results.IsHitTestVisible) Footer.Visibility = Visibility.Collapsed;
         if (waitingForModel)
         {
             prediction = new CancellationTokenSource();
@@ -335,7 +382,6 @@ public partial class Palette : Window
     {
         var fallback = Search.BuildWebFallback(Query.Text);
         if (fallback == null) return;
-        hits = [new SearchHit(fallback, 0.40)];
         items = [fallback];
         selected = 0;
         pinned = null;
@@ -343,7 +389,7 @@ public partial class Palette : Window
 
     void UpdateSelection()
     {
-        selected = Array.FindIndex(items, x => x.Id == pinned);
+        selected = Array.FindIndex(items, x => Identity(x) == pinned);
         if (selected < 0 || Query.Text.Length == 0)
         {
             selected = 0;
@@ -362,34 +408,42 @@ public partial class Palette : Window
     {
         var ml = await Predict!(text, token);
         if (token.IsCancellationRequested || Query.Text != text) return;
+        Results.IsHitTestVisible = true;
         var merged = ml.Length > 0 ? Search.Merge(lexical, ml) : lexical;
-        if (merged.Length > 0)
-        {
-            hits = merged;
-            items = merged.Select(x => x.Item).ToArray();
-            UpdateSelection();
-            RenderRows();
-        }
-        else if (EnableWebFallback)
-        {
+        if (merged.Length > 0 && (Adjusting || merged.SequenceEqual(lexical))) return;
+        modelRowsQuery = lexical.Length == 0 && merged.Length > 0 ? text : null;
+        items = merged.Select(x => x.Item).ToArray();
+        UpdateSelection();
+        if (items.Length == 0 && EnableWebFallback)
             ApplyWebFallback();
-            RenderRows();
-        }
+        RenderRows();
     }
 
     void RenderRows()
     {
-        Rule.Visibility = items.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        Results.ItemsSource = items.Select((item, index) =>
+        Rule.Visibility = items.Length == 0 && file == null && !Home ? Visibility.Collapsed : Visibility.Visible;
+        MoveSelection();
+        while (Results.Items.Count > items.Length)
+            Results.Items.RemoveAt(Results.Items.Count - 1);
+        for (int index = 0; index < items.Length; index++)
         {
-            bool isSelected = index == selected;
+            var item = items[index];
+            bool isSelected = index == selected && tileIndex < 0;
             string verb = isSelected && copiedVerbOverride != null
                 ? copiedVerbOverride
                 : isSelected && Adjusting && item.SupportsPercent
                     ? item.ApplyVerb
                     : item.Verb;
-            return new Row(item, (ImageSource)FindResource(item.Icon), isSelected, verb);
-        }).ToArray();
+            if (index < Results.Items.Count && Results.Items[index] is Row existing &&
+                Identity(existing.Item) == Identity(item))
+            {
+                existing.Update(item, isSelected, verb);
+                continue;
+            }
+            var row = new Row(item, isSelected, verb);
+            if (index == Results.Items.Count) Results.Items.Add(row);
+            else Results.Items[index] = row;
+        }
         Editor.Visibility = Visibility.Collapsed;
         if (items.Length > 0)
         {
@@ -413,6 +467,7 @@ public partial class Palette : Window
                 Editor.Visibility = Visibility.Visible;
             }
         }
+        UpdateFooter();
     }
 
     void VolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -421,6 +476,7 @@ public partial class Palette : Window
         Level.Text = $"{percent} %";
         if (!Adjusting || Editor.Visibility != Visibility.Visible) return;
         items[selected] = items[selected] with { Percent = percent };
+        UpdateFooter();
         if (items[selected].IsRelativePercent) return;
         syncingQuery = true;
         try
@@ -448,6 +504,7 @@ public partial class Palette : Window
 
     void KeyPressed(object sender, KeyEventArgs e)
     {
+        if (HandleHomeKey(e)) { StopListening(); e.Handled = true; return; }
         if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; return; }
         if (e.Key == Key.M && Keyboard.Modifiers == ModifierKeys.Control && voiceAvailable)
         {
@@ -564,7 +621,7 @@ public partial class Palette : Window
                 return;
             }
             selected = (selected + (key == Key.Down ? 1 : -1) + items.Length) % items.Length;
-            pinned = items[selected].Id;
+            pinned = Identity(items[selected]);
             Error.Visibility = Visibility.Collapsed;
             RenderRows();
         }
@@ -572,12 +629,13 @@ public partial class Palette : Window
 
     void RowClick(object sender, RoutedEventArgs e)
     {
+        FocusTile(-1);
         var row = (Row)((Button)sender).DataContext;
-        int index = Array.FindIndex(items, x => x.Id == row.Item.Id);
+        int index = Array.FindIndex(items, x => Identity(x) == Identity(row.Item));
         if (pending || index < 0) return;
         if (index != selected) Adjusting = false;
         selected = index;
-        pinned = row.Item.Id;
+        pinned = Identity(row.Item);
         Confirm();
     }
 
@@ -598,8 +656,13 @@ public partial class Palette : Window
         }
         try
         {
+            if (file != null && !RecentFiles.Available(file.FilePath))
+            {
+                ShowError(Localization.Ui.MissingFile);
+                return;
+            }
             Execute(item);
-            if (RecordUsageHistory)
+            if (file == null && RecordUsageHistory)
                 UsageHistory.Record(item, Query.Text);
             if (item.ShowsCopyFeedback && IsVisible)
             {
@@ -621,7 +684,9 @@ public partial class Palette : Window
 
     async Task DismissAfterCopyFlashAsync(bool restore)
     {
+        int generation = ++copyGeneration;
         await Task.Delay(300);
+        if (generation != copyGeneration) return;
         copiedVerbOverride = null;
         Dismiss(restore);
     }

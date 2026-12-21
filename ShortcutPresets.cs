@@ -5,7 +5,8 @@ namespace Actions;
 
 internal sealed record ShortcutPreset(string Id, uint Modifiers, uint Key, string Prefix)
 {
-    public string FormatLabel(UiStrings ui) => $"{Prefix} + {ui.SpaceKey}";
+    public bool IsDoubleAltOnly => Id == ShortcutPresets.DoubleAltId;
+    public string FormatLabel(UiStrings ui) => IsDoubleAltOnly ? ui.DoubleAltOnly : $"{Prefix} + {ui.SpaceKey}";
 }
 
 internal static class ShortcutPresets
@@ -16,12 +17,14 @@ internal static class ShortcutPresets
     const uint VkSpace = 0x20;
 
     public const string DefaultId = "alt+space";
+    public const string DoubleAltId = "double-alt";
 
     public static readonly ShortcutPreset[] All =
     [
         new("alt+space", ModAlt | ModNoRepeat, VkSpace, "Alt"),
         new("ctrl+space", ModControl | ModNoRepeat, VkSpace, "Ctrl"),
-        new("ctrl+alt+space", ModControl | ModAlt | ModNoRepeat, VkSpace, "Ctrl + Alt")
+        new("ctrl+alt+space", ModControl | ModAlt | ModNoRepeat, VkSpace, "Ctrl + Alt"),
+        new(DoubleAltId, 0, 0, "")
     ];
 
     public static ShortcutPreset Default => All[0];
@@ -33,5 +36,6 @@ internal static class ShortcutPresets
     /// Returns the preferred preset first, then Ctrl+Alt+Space (safest fallback), then remaining presets.
     /// </summary>
     public static ShortcutPreset[] FallbackOrder(ShortcutPreset preferred) =>
-        All.OrderBy(p => p.Id == preferred.Id ? 0 : p.Id == "ctrl+alt+space" ? 1 : 2).ToArray();
+        All.Where(p => !p.IsDoubleAltOnly)
+            .OrderBy(p => p.Id == preferred.Id ? 0 : p.Id == "ctrl+alt+space" ? 1 : 2).ToArray();
 }

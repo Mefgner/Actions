@@ -1,0 +1,20 @@
+# Product and interaction
+
+[Project log](README.md) · [Current behavior](../UX.md) · [Visual specification](../UI.md)
+
+## Milestones
+
+- **2026-12-21 · Implemented.** Added the Graphite interface, pinned commands and the recent-file shelf on Home, and the double left Alt gesture (`2480f77`). The scenario suite passed 80 of 80. See [everyday use](#inherited--everyday-use) for the choices behind them.
+- **2026-12-19 · Implemented.** Added inline tools, web search, app launching and settings (`d6772fb`), then history and theme selection (`8610a1c`).
+- **2026-12-19 · Implemented.** Unified volume changes and introduced keyboard adjustment before applying a relative change (`de04d6b`, `5aae2e7`).
+- **2026-12-18 · Implemented.** First Windows palette and live preview of relative volume changes (`17583c5`, `833caea`).
+
+## Inherited · Everyday use
+
+- Prioritize a recurring task that earns repeat use. Compare the whole experience with the user's usual shortcut, including what happens after dismissal.
+- Support double left Alt and a configurable shortcut, together or separately. Preserve normal Alt behavior and leave Win + Space to Windows for layout switching. Avoid low-level keyboard hooks.
+- Require explicit execution through Enter, a command click or a file menu choice. Show brief feedback after copying and return focus to the previous task when appropriate.
+- Use one volume action for absolute and relative changes. Preview the target. For relative or unspecified values, enter adjustment mode before applying. An explicit absolute value can be applied immediately.
+- Give pins priority on Home, fill remaining rows by frequency and recency, and keep query recall separate. Preview file actions before execution.
+- Adopt [Graphite](../UI.md) with an opaque interior, colorful previews, a stable row height and a single effect or shortcut footer. Keep text sharp by separating shadows from text rendering.
+- Consolidate shortcut, language, theme, search, startup and voice settings. Support live theme changes and the system preference.

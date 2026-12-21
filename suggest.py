@@ -62,18 +62,21 @@ NUMBER = re.compile(r"\d+")
 MIN_EMIT_CONFIDENCE = 0.50
 
 
-def build_language_rules(packs: list[dict]) -> tuple[re.Pattern, re.Pattern]:
+def build_language_rules(packs: list[dict]) -> tuple[re.Pattern, re.Pattern, re.Pattern]:
     negs = list(CORE_NEGATIONS)
     invalids = list(CORE_INVALID_NUM_WORDS)
+    questions = ["what is", "what's", "how do", "how to", "why"]
     for pack in packs:
         search = pack.get("search") or {}
         negs.extend(search.get("negationWords") or [])
         invalids.extend(search.get("invalidNumberWords") or [])
+        questions.extend(search.get("questionPrefixes") or [])
     neg_alt = "|".join(re.escape(w) for w in sorted(set(negs), key=len, reverse=True) if w)
     inv_alt = "|".join(re.escape(w) for w in sorted(set(invalids), key=len, reverse=True) if w)
     neg_re = re.compile(rf"(?:^|\W)(?:{neg_alt})(?:$|\W)", re.I)
     inv_re = re.compile(rf"(?:[-−]\s*\d|(?:{inv_alt})\s+\d)", re.I)
-    return neg_re, inv_re
+    question_alt = "|".join(re.escape(w) for w in questions if w)
+    return neg_re, inv_re, re.compile(rf"^\s*(?:{question_alt})(?:\W|$)", re.I)
 
 
 class UnigramTokenizer:
@@ -192,7 +195,7 @@ def parse_percent(cmd: str, text: str) -> tuple[bool, int | None]:
 
 
 packs = pack_model.load_locale_packs()
-NEGATIVE, INVALID_NUM = build_language_rules(packs)
+NEGATIVE, INVALID_NUM, QUESTION = build_language_rules(packs)
 if not pack_model.is_up_to_date(packs) and pack_model.can_pack():
     pack_model.pack(packs)
 
@@ -207,7 +210,7 @@ opt.enable_mem_pattern = False
 session = rt.InferenceSession(str(pack_model.OUT_ONNX), opt, providers=["CPUExecutionProvider"])
 gc.collect()
 
-# English-core semantic prototypes for zero-shot / elliptical phrases (e.g. "no audio", "without sound", "тишина").
+# English examples plus optional localized examples, embedded once per worker.
 # MiniLM maps 50+ languages into the same vector space, so English prototypes generalize across languages.
 SEMANTIC_PROTOTYPES: dict[str, tuple[str, ...]] = {
     "INCREASE_AUDIO": ("turn up volume", "increase volume", "make it louder", "raise sound level", "more volume"),
@@ -216,7 +219,7 @@ SEMANTIC_PROTOTYPES: dict[str, tuple[str, ...]] = {
     "UNMUTE_AUDIO": ("unmute audio", "turn on sound", "restore sound", "enable audio"),
     "OPEN_DOWNLOADS": ("open downloads folder", "show downloaded files", "check what I downloaded"),
     "OPEN_EDITOR": ("open notepad", "write a quick note", "text editor"),
-    "OPEN_CALCULATOR": ("open calculator", "calculate numbers", "do math"),
+    "OPEN_CALCULATOR": ("open calculator", "calculate numbers", "do math", "add two numbers", "I need to calculate something"),
     "OPEN_BROWSER": ("open web browser", "launch browser", "open internet"),
     "OPEN_SETTINGS": ("open windows settings", "system preferences"),
 }
@@ -237,6 +240,15 @@ def mean_unit(states: np.ndarray) -> np.ndarray:
     return vec / max(float(np.linalg.norm(vec)), 1e-10)
 
 
+for pack in packs:
+    examples = (pack.get("search") or {}).get("semanticExamples") or {}
+    if not isinstance(examples, dict):
+        continue
+    for cmd in SEMANTIC_PROTOTYPES:
+        phrases = examples.get(cmd)
+        if isinstance(phrases, list):
+            SEMANTIC_PROTOTYPES[cmd] += tuple(p for p in phrases if isinstance(p, str) and p.strip())
+
 PROTO_VECTORS: dict[str, np.ndarray] = {
     cmd: np.stack([mean_unit(encode_states(p)) for p in phrases])
     for cmd, phrases in SEMANTIC_PROTOTYPES.items()
@@ -256,6 +268,9 @@ def semantic_fallback(states: np.ndarray, text: str) -> list[dict]:
     best_cmd, best_sim = ranked[0]
     second_sim = ranked[1][1] if len(ranked) > 1 else 0.0
     margin = best_sim - second_sim
+    # Generic request wording can resemble a math request even with a large margin.
+    if best_cmd == "OPEN_CALCULATOR" and (best_sim < 0.81 or margin < 0.10):
+        return []
     # Require strong semantic similarity AND clear separation from competing commands.
     if (best_sim >= 0.78 and margin >= 0.06) or (best_sim >= 0.73 and margin >= 0.18):
         conf = min(0.95, max(0.80, best_sim))
@@ -264,7 +279,7 @@ def semantic_fallback(states: np.ndarray, text: str) -> list[dict]:
 
 
 def suggest(text: str) -> list[dict]:
-    if not text.strip() or NEGATIVE.search(text):
+    if not text.strip() or NEGATIVE.search(text) or QUESTION.match(text):
         return []
     out = encode_states(text)
     content = out[1:-1] if len(out) > 2 else out[:1]
@@ -283,6 +298,12 @@ def suggest(text: str) -> list[dict]:
     top_cmd = f"{labels['action'][int(p_act.argmax())]}_{labels['obj'][int(p_obj.argmax())]}"
     top_pair_conf = min(float(p_act.max()), float(p_obj.max()))
     if top_cmd not in SUPPORTED and top_pair_conf >= 0.65:
+        # Arithmetic verbs sometimes predict INCREASE_CALCULATOR, SET_MIC, etc.
+        # Only recover a strong calculator match, never a system change.
+        if gate >= MIN_EMIT_CONFIDENCE and not top_cmd.startswith(("CLOSE_", "MINIMIZE_")):
+            match = semantic_fallback(out, text)
+            if match and match[0]["Command"] == "OPEN_CALCULATOR":
+                return match
         return []
 
     candidates: list[dict] = []

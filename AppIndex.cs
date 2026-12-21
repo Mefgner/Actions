@@ -19,6 +19,9 @@ internal static class AppIndex
 
     public static IndexedApp[] All => apps;
 
+    internal static void SetForTest(params string[] names) =>
+        apps = names.Select(name => new IndexedApp(name, name.ToLowerInvariant(), name + ".lnk")).ToArray();
+
     public static void RefreshAsync() => _ = Task.Run(Refresh);
 
     public static void Refresh()
