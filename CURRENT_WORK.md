@@ -4,7 +4,7 @@ Unfinished work only. Follow the [update rules](AGENTS.md#4-current-work). Last 
 
 ## Choose the voice engine
 
-- **Goal.** Find which engine leads to the right action more often. Whisper stays the default. Branch `graphite-voice-wip`. No installer, reinstall or push until the user decides.
+- **Goal.** Find which engine leads to the right action more often. Whisper stays the default. Branch `voice-input`, on top of `graphite-ui`. No installer, reinstall or push until the user decides.
 - **Ready.** Hints, recorder, comparison and engine checks work. See the [log](Project_Log/models.md#2026-12-22--voice-comparison-tools). The recorder was tested with silence only, not with speech.
 - **Waiting for the user.** They record 60 phrases into `.check/voice-set`: 40 in quiet, 10 in noise, 10 with other voices.
 - **Next.**
