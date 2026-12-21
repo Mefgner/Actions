@@ -16,7 +16,11 @@
    - **Direct actions:** `Enter` or row click runs the action. Copy actions (calculator, converters, UUID, clean clipboard) flash **`Copied`** briefly before closing.
    - **Explicit absolute parameters** (`volume 35`): `Enter` applies immediately. Press `Tab` (or `→` at the end of the text, or drag the slider) to tweak first.
    - **Open or relative parameters** (`volume`, `louder`, `добавить громкости`, `decrease volume by 20`): all resolve into the **single `Volume` command** (no separate `Volume Up`/`Down` clutter). `Enter` #1 enters **Argument Adjustment Mode** (slider highlights, verb changes to `Apply ↵`), where `←` `→`, `↑` `↓` (`Shift` ±5), or **direct digit typing (`0–9`, `Backspace`)** adjust the value. `Enter` #2 applies and closes.
-5. **Voice Auto-Listen (Optional).** When offline Whisper is installed and **Auto-listen on open** is enabled, opening the bar starts listening immediately with a live mic level meter. Typing any character cancels voice capture immediately so keyboard input always wins. Spoken text fills the input bar and previews the action — **voice never executes without explicit `Enter`/click**. Toggle anytime via tray/Settings or `Ctrl + M`.
+5. **Voice (Optional).** Available when offline voice input is installed. Spoken text fills the input bar and previews the action. **Voice never executes without explicit `Enter`/click.**
+   - **Automatic.** With **Auto-listen on open** enabled, opening the bar starts listening and stops after about 0.8 s of silence. Toggle it in the tray or Settings.
+   - **Press.** Press `Ctrl + M` or click the Voice pill to start, then press again or use `Enter` to finish. Pauses do not end the recording. It finishes by itself after 30 s.
+   - **Hold.** Hold the same key or pill for at least 0.35 s while speaking and release to finish. A press during automatic listening takes over the recording without losing words.
+   - Typing or `Esc` cancels any recording.
 6. **Return.** Background changes (volume, mute, copy, theme toggle) and `Esc` return focus to the previous window. Launching apps, folders, links, or Windows Settings hands focus directly to them. Actions stays quietly in the tray (`0 MB` idle ML & Whisper RAM).
 
 See the [interaction decisions](Project_Log/product.md) for rationale and [speech options](ML.md) for installation choices.

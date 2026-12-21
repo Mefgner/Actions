@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -19,7 +20,30 @@ internal sealed record VoiceCaptureReport(
     bool SpeechDetected,
     int TotalFrames,
     int SpeechFrames,
-    string? Error = null);
+    string? Error = null,
+    CaptureStop Stop = CaptureStop.None);
+
+/// <summary>Why speech detection ended a capture. None means it was still listening when the audio ended.</summary>
+internal enum CaptureStop { None, Silence, TooLong, NoSpeech }
+
+/// <summary>Lets the user decide when a live capture ends. One instance serves one capture.</summary>
+internal sealed class CaptureControl(bool manual)
+{
+    volatile bool manual = manual;
+    volatile bool finishing;
+
+    /// <summary>Speech detection no longer ends the capture. Audio recorded so far is kept.</summary>
+    public bool Manual => manual;
+    public bool Finishing => finishing;
+    public void TakeOver() => manual = true;
+
+    /// <summary>Ends the capture and keeps the audio, unlike cancellation.</summary>
+    public void Finish()
+    {
+        manual = true;
+        finishing = true;
+    }
+}
 
 /// <summary>
 /// Captures 16 kHz 16-bit mono PCM audio via native Windows WinMM (zero external dependencies)
@@ -40,6 +64,9 @@ internal static class VoiceCapture
     const int TrailingSilenceFrames = 12;  // ~768 ms silence after speech to auto-stop cleanly
     const int MaxWaitFrames = 95;          // ~6.1 s wait if user stays silent
     const int MaxSpeechFrames = 125;       // ~8.0 s max utterance length
+
+    const int FinishTailFrames = 4;        // ~256 ms kept after a manual stop so the last sound is not cut
+    const int MaxManualBytes = SampleRate * 2 * 30; // Stop a forgotten manual recording after 30 s
 
     const double MinNoiseFloor = 30.0;
     const double MaxNoiseFloor = 1200.0;
@@ -66,12 +93,26 @@ internal static class VoiceCapture
 
     /// <summary>
     /// Records one spoken command and returns a normalized 16 kHz mono WAV byte array,
-    /// or null if cancelled or only silence was heard.
+    /// or null if cancelled or only silence was heard. The control can replace automatic stopping at any time.
     /// </summary>
-    public static async Task<byte[]?> RecordUtteranceAsync(CancellationToken token, Action<double>? onLevel = null)
+    public static async Task<byte[]?> RecordUtteranceAsync(CancellationToken token, CaptureControl control, Action<double>? onLevel = null)
     {
-        var report = await RecordDetailedAsync(token, recordRawAll: false, onLevel: onLevel).ConfigureAwait(false);
-        return report.ProcessedWav;
+        var report = await Task.Run(() => RecordSync(token, true, onLevel, control: control), CancellationToken.None)
+            .ConfigureAwait(false);
+        if (!control.Manual) return report.ProcessedWav;
+        return token.IsCancellationRequested || report.RawWav == null ? null : FinishManual(report.RawWav);
+    }
+
+    /// <summary>Normalizes a manual recording without its quiet edges. Pauses inside stay. Returns null for silence.</summary>
+    internal static byte[]? FinishManual(byte[] rawWav)
+    {
+        var frames = ReadPcm(rawWav).Chunk(FrameBytes).ToArray();
+        int first = Array.FindIndex(frames, frame => ComputeRms(frame) >= MinKeepRms);
+        if (first < 0) return null;
+        int last = Array.FindLastIndex(frames, frame => ComputeRms(frame) >= MinKeepRms);
+        first = Math.Max(0, first - PreRollFrames);
+        last = Math.Min(frames.Length - 1, last + PreRollFrames);
+        return BuildWav(NormalizePcm(frames[first..(last + 1)].SelectMany(frame => frame).ToArray()).Pcm);
     }
 
     /// <summary>
@@ -172,7 +213,7 @@ internal static class VoiceCapture
     static double NormalizeDisplayLevel(double rms) =>
         Math.Clamp(Math.Log10(1.0 + rms / 140.0) / 1.5, 0.0, 1.0);
 
-    static VoiceCaptureReport RecordSync(CancellationToken token, bool recordRawAll, Action<double>? onLevel)
+    static VoiceCaptureReport RecordSync(CancellationToken token, bool recordRawAll, Action<double>? onLevel, CaptureControl? control = null)
     {
         var format = new WaveFormatEx
         {
@@ -186,19 +227,10 @@ internal static class VoiceCapture
         };
 
         var done = new ManualResetEventSlim(false);
-        var captured = new MemoryStream(SampleRate * 2 * 4);
         var rawAll = recordRawAll ? new MemoryStream(SampleRate * 2 * 6) : null;
-        var preRoll = new Queue<byte[]>(PreRollFrames + 1);
-
-        double noiseFloor = 80.0;
-        double lastTriggerThreshold = MinTriggerRms;
-        double peakRms = 0;
-        int frameCount = 0;
-        bool speechStarted = false;
-        int speechFrames = 0;
-        int silenceFrames = 0;
-        int speechActiveFrames = 0;
+        var detector = new UtteranceDetector();
         bool stopping = false;
+        int tailFrames = 0;
         string? openError = null;
 
         nint hWaveIn = 0;
@@ -218,83 +250,14 @@ internal static class VoiceCapture
 
                 double rms = ComputeRms(frame);
                 onLevel?.Invoke(NormalizeDisplayLevel(rms));
-                if (rms > peakRms) peakRms = rms;
-                frameCount++;
-
-                if (!speechStarted)
+                bool ended = control?.Manual == true
+                    ? rawAll!.Length >= MaxManualBytes || control?.Finishing == true && ++tailFrames >= FinishTailFrames
+                    : detector.Push(frame, rms);
+                if (ended)
                 {
-                    if (frameCount <= CalibrationFrames)
-                    {
-                        double avg = frameCount == 1 ? rms : (noiseFloor * (frameCount - 1) + rms) / frameCount;
-                        noiseFloor = Math.Clamp(avg, MinNoiseFloor, MaxNoiseFloor);
-                        lastTriggerThreshold = Math.Max(noiseFloor * 2.5, MinTriggerRms);
-                    }
-                    else
-                    {
-                        lastTriggerThreshold = Math.Max(noiseFloor * 2.5, MinTriggerRms);
-                        if (rms >= lastTriggerThreshold)
-                        {
-                            speechFrames++;
-                            if (speechFrames >= MinSpeechFrames)
-                            {
-                                speechStarted = true;
-                                silenceFrames = 0;
-                                while (preRoll.Count > 0)
-                                {
-                                    var prev = preRoll.Dequeue();
-                                    captured.Write(prev, 0, prev.Length);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            speechFrames = 0;
-                            noiseFloor = Math.Clamp(noiseFloor * 0.90 + rms * 0.10, MinNoiseFloor, MaxNoiseFloor);
-                        }
-                    }
-
-                    if (speechStarted)
-                    {
-                        captured.Write(frame, 0, frame.Length);
-                        speechActiveFrames++;
-                    }
-                    else
-                    {
-                        preRoll.Enqueue(frame);
-                        while (preRoll.Count > PreRollFrames) preRoll.Dequeue();
-                        if (frameCount >= MaxWaitFrames)
-                        {
-                            stopping = true;
-                            done.Set();
-                            return;
-                        }
-                    }
-                }
-                else
-                {
-                    captured.Write(frame, 0, frame.Length);
-                    speechActiveFrames++;
-                    double keepThreshold = Math.Max(noiseFloor * 1.7, MinKeepRms);
-                    if (rms < keepThreshold)
-                    {
-                        silenceFrames++;
-                        if (silenceFrames >= TrailingSilenceFrames)
-                        {
-                            stopping = true;
-                            done.Set();
-                            return;
-                        }
-                    }
-                    else
-                    {
-                        silenceFrames = 0;
-                    }
-                    if (speechActiveFrames >= MaxSpeechFrames)
-                    {
-                        stopping = true;
-                        done.Set();
-                        return;
-                    }
+                    stopping = true;
+                    done.Set();
+                    return;
                 }
             }
 
@@ -381,35 +344,123 @@ internal static class VoiceCapture
 
         byte[]? rawWav = rawAll is { Length: > 0 } ? BuildWav(rawAll.ToArray()) : null;
 
-        if (openError != null || token.IsCancellationRequested || !speechStarted || captured.Length < FrameBytes * MinSpeechFrames)
+        return detector.Report(rawWav, openError, token.IsCancellationRequested);
+    }
+
+    /// <summary>Replays a raw recording through the live speech detector, frame by frame.</summary>
+    public static VoiceCaptureReport Replay(byte[] rawWav)
+    {
+        var pcm = ReadPcm(rawWav);
+        var detector = new UtteranceDetector();
+        for (int offset = 0; offset < pcm.Length; offset += FrameBytes)
         {
-            return new VoiceCaptureReport(
-                RawWav: rawWav,
-                ProcessedWav: null,
-                NoiseFloorRms: noiseFloor,
-                TriggerThresholdRms: lastTriggerThreshold,
-                PeakRms: peakRms,
-                PeakSample: 0,
-                AppliedGain: 1.0,
-                SpeechDetected: speechStarted,
-                TotalFrames: frameCount,
-                SpeechFrames: speechActiveFrames,
-                Error: openError);
+            var frame = pcm[offset..Math.Min(offset + FrameBytes, pcm.Length)];
+            if (detector.Push(frame, ComputeRms(frame))) break;
+        }
+        return detector.Report(rawWav, null, cancelled: false);
+    }
+
+    /// <summary>Extracts the samples of a 16 kHz mono PCM16 WAV file.</summary>
+    internal static byte[] ReadPcm(byte[] wav)
+    {
+        if (wav.Length < 44 || Encoding.ASCII.GetString(wav, 0, 4) != "RIFF")
+            throw new InvalidDataException("Expected a WAV file.");
+        bool supported = false;
+        for (int offset = 12; offset <= wav.Length - 8;)
+        {
+            var id = Encoding.ASCII.GetString(wav, offset, 4);
+            int size = BitConverter.ToInt32(wav, offset + 4);
+            offset += 8;
+            if (size < 0 || size > wav.Length - offset) break;
+            if (id == "fmt " && size >= 16)
+                supported = BitConverter.ToInt16(wav, offset) == 1 && BitConverter.ToInt16(wav, offset + 2) == Channels
+                    && BitConverter.ToInt32(wav, offset + 4) == SampleRate && BitConverter.ToInt16(wav, offset + 14) == BitsPerSample;
+            else if (id == "data" && supported)
+                return wav[offset..(offset + (size & ~1))];
+            offset += size + (size & 1);
+        }
+        throw new InvalidDataException("Expected 16 kHz mono PCM16 audio.");
+    }
+
+    /// <summary>Decides where an utterance starts and ends. Live capture and replays share it.</summary>
+    sealed class UtteranceDetector
+    {
+        readonly MemoryStream captured = new(SampleRate * 2 * 4);
+        readonly Queue<byte[]> preRoll = new(PreRollFrames + 1);
+        double noiseFloor = 80.0;
+        double triggerThreshold = MinTriggerRms;
+        double peakRms;
+        int frameCount;
+        bool speechStarted;
+        int speechFrames;
+        int silenceFrames;
+        int speechActiveFrames;
+        CaptureStop stop;
+
+        /// <summary>Adds one frame. Returns true when the capture should stop.</summary>
+        public bool Push(byte[] frame, double rms)
+        {
+            if (rms > peakRms) peakRms = rms;
+            frameCount++;
+
+            if (speechStarted)
+            {
+                captured.Write(frame);
+                speechActiveFrames++;
+                double keepThreshold = Math.Max(noiseFloor * 1.7, MinKeepRms);
+                silenceFrames = rms < keepThreshold ? silenceFrames + 1 : 0;
+                stop = silenceFrames >= TrailingSilenceFrames ? CaptureStop.Silence
+                    : speechActiveFrames >= MaxSpeechFrames ? CaptureStop.TooLong : CaptureStop.None;
+                return stop != CaptureStop.None;
+            }
+
+            if (frameCount <= CalibrationFrames)
+            {
+                double avg = frameCount == 1 ? rms : (noiseFloor * (frameCount - 1) + rms) / frameCount;
+                noiseFloor = Math.Clamp(avg, MinNoiseFloor, MaxNoiseFloor);
+                triggerThreshold = Math.Max(noiseFloor * 2.5, MinTriggerRms);
+            }
+            else
+            {
+                triggerThreshold = Math.Max(noiseFloor * 2.5, MinTriggerRms);
+                if (rms >= triggerThreshold)
+                {
+                    speechStarted = ++speechFrames >= MinSpeechFrames;
+                }
+                else
+                {
+                    speechFrames = 0;
+                    noiseFloor = Math.Clamp(noiseFloor * 0.90 + rms * 0.10, MinNoiseFloor, MaxNoiseFloor);
+                }
+            }
+
+            if (speechStarted)
+            {
+                foreach (var previous in preRoll) captured.Write(previous);
+                preRoll.Clear();
+                captured.Write(frame);
+                speechActiveFrames++;
+                return false;
+            }
+            preRoll.Enqueue(frame);
+            while (preRoll.Count > PreRollFrames) preRoll.Dequeue();
+            if (frameCount >= MaxWaitFrames) stop = CaptureStop.NoSpeech;
+            return stop != CaptureStop.None;
         }
 
-        var pcm = captured.ToArray();
-        var (normalizedPcm, peakSample, gain) = NormalizePcm(pcm);
-        return new VoiceCaptureReport(
-            RawWav: rawWav,
-            ProcessedWav: BuildWav(normalizedPcm),
-            NoiseFloorRms: noiseFloor,
-            TriggerThresholdRms: lastTriggerThreshold,
-            PeakRms: peakRms,
-            PeakSample: peakSample,
-            AppliedGain: gain,
-            SpeechDetected: true,
-            TotalFrames: frameCount,
-            SpeechFrames: speechActiveFrames);
+        public VoiceCaptureReport Report(byte[]? rawWav, string? error, bool cancelled)
+        {
+            byte[]? processed = null;
+            short peakSample = 0;
+            double gain = 1.0;
+            if (error == null && !cancelled && speechStarted && captured.Length >= FrameBytes * MinSpeechFrames)
+            {
+                (var pcm, peakSample, gain) = NormalizePcm(captured.ToArray());
+                processed = BuildWav(pcm);
+            }
+            return new VoiceCaptureReport(rawWav, processed, noiseFloor, triggerThreshold, peakRms, peakSample,
+                gain, speechStarted, frameCount, speechActiveFrames, error, stop);
+        }
     }
 
     internal static (byte[] Pcm, short PeakSample, double Gain) NormalizePcm(byte[] pcm16)

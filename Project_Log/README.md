@@ -8,6 +8,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-22 · Implemented.** [Three ways to record voice](product.md#2026-12-22--three-ways-to-record): automatic, toggle and hold.
 - **2026-12-21 · Accepted.** [Keep Actions self-contained and track unfinished work](architecture.md#2026-12-21--self-contained-repository).
 - **2026-12-21 · Implemented.** [Graphite interface, file shelf and double left Alt](product.md#milestones).
 - **2026-12-21 · Adopted.** [Record decisions during discussion and track milestones by topic](architecture.md). See [log maintenance](../AGENTS.md#3-project-log).

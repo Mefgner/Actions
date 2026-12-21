@@ -2,9 +2,17 @@
 
 [Project log](README.md) · [Current behavior](../UX.md) · [Visual specification](../UI.md)
 
+## 2026-12-22 · Three ways to record
+
+**Accepted and implemented.** Voice input starts automatically when the palette opens, by a press to start and another to finish, or by holding while speaking. `Ctrl + M` and the Voice pill serve both manual modes. See [current behavior](../UX.md).
+
+- **Reason.** Automatic stop cuts phrases at pauses and is unreliable in noise. Manual modes let the user decide. They do not remove other voices or restore sounds lost to noise suppression.
+- **Consequence.** A second press finishes the recording. It used to discard it. During a manual recording `Enter` finishes instead of running the highlighted command.
+- **Verified.** Automated checks cover press, hold, takeover and cancellation. A real microphone capture ended 0.33 s after a manual stop. Keyboard and mouse use in the live window is untested.
+
 ## Milestones
 
-- **2026-12-21 · Implemented.** Added the Graphite interface, pinned commands and the recent-file shelf on Home, and the double left Alt gesture (`2480f77`). The scenario suite passed 80 of 80. See [everyday use](#inherited--everyday-use) for the choices behind them.
+- **2026-12-21 · Implemented.** Added the Graphite interface, pinned commands and the recent-file shelf on Home, and the double left Alt gesture (`52ed13b`). The scenario suite passed 80 of 80. See [everyday use](#inherited--everyday-use) for the choices behind them.
 - **2026-12-19 · Implemented.** Added inline tools, web search, app launching and settings (`d6772fb`), then history and theme selection (`8610a1c`).
 - **2026-12-19 · Implemented.** Unified volume changes and introduced keyboard adjustment before applying a relative change (`de04d6b`, `5aae2e7`).
 - **2026-12-18 · Implemented.** First Windows palette and live preview of relative volume changes (`17583c5`, `833caea`).

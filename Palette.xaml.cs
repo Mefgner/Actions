@@ -86,6 +86,12 @@ public partial class Palette : Window
     bool pending;
     CancellationTokenSource? prediction;
     CancellationTokenSource? voiceCts;
+    CaptureControl? capture;
+    const int HoldMs = 350; // A longer press records until release, a shorter one toggles
+    bool talkPressed;
+    bool talkStarted;
+    bool talkKeyDown;
+    long talkPressedAt;
     VoiceState voiceState = VoiceState.Idle;
     bool voiceAvailable;
     internal bool VoiceAvailable
@@ -100,6 +106,7 @@ public partial class Palette : Window
     }
     internal Func<string, CancellationToken, Task<ModelPrediction[]>>? Predict;
     internal Func<byte[], CancellationToken, Task<string?>>? Transcribe;
+    internal Func<CancellationToken, CaptureControl, Action<double>, Task<byte[]?>> Record = VoiceCapture.RecordUtteranceAsync;
     internal Func<bool>? IsAutoListenEnabled;
     internal Action? WarmUpVoice;
     internal Action? OnPresent;
@@ -183,7 +190,7 @@ public partial class Palette : Window
             Keyboard.Focus(Query);
         }
         if (voiceAvailable && Transcribe != null && IsAutoListenEnabled?.Invoke() == true && Query.Text == "")
-            StartListening();
+            StartListening(manual: false);
     }
 
     internal void Dismiss(bool restore = true)
@@ -194,6 +201,7 @@ public partial class Palette : Window
         timer.Stop();
         CancelPrediction();
         StopListening();
+        talkPressed = talkKeyDown = false;
         if (!IsVisible) return;
         Hide();
         if (restore && previous != 0) SetForegroundWindow(previous);
@@ -201,21 +209,68 @@ public partial class Palette : Window
 
     void OnDeactivated(object sender, EventArgs e) => Dismiss(false);
     void EscapeClick(object sender, RoutedEventArgs e) => Dismiss();
-    void MicClick(object sender, RoutedEventArgs e)
+
+    void MicPressed(object sender, MouseButtonEventArgs e)
     {
-        if (voiceState == VoiceState.Idle) StartListening();
-        else StopListening();
+        e.Handled = true;
+        MicButton.CaptureMouse();
+        PressTalk(Environment.TickCount64);
     }
 
-    void StartListening()
+    void MicReleased(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        MicButton.ReleaseMouseCapture();
+    }
+
+    void MicCaptureLost(object sender, MouseEventArgs e) => ReleaseTalk(Environment.TickCount64);
+
+    /// <summary>Handles keyboard and accessibility activation. Mouse presses are handled above.</summary>
+    void MicClick(object sender, RoutedEventArgs e)
+    {
+        PressTalk(0);
+        ReleaseTalk(0);
+    }
+
+    /// <summary>Starts a manual recording, or takes over the current one so that release finishes it.</summary>
+    internal void PressTalk(long now)
+    {
+        if (talkPressed || !voiceAvailable) return;
+        talkPressed = true;
+        talkPressedAt = now;
+        talkStarted = voiceState != VoiceState.Listening;
+        if (talkStarted) StartListening(manual: true);
+        else
+        {
+            capture?.TakeOver();
+            UpdateVoiceVisuals();
+        }
+    }
+
+    internal void ReleaseTalk(long now)
+    {
+        if (!talkPressed) return;
+        talkPressed = false;
+        if (!talkStarted || now - talkPressedAt >= HoldMs) FinishListening();
+    }
+
+    void FinishListening()
+    {
+        if (voiceState != VoiceState.Listening) return;
+        capture?.Finish();
+        SetVoiceState(VoiceState.Recognizing);
+    }
+
+    void StartListening(bool manual)
     {
         if (!voiceAvailable || Transcribe == null) return;
         StopListening();
         var cts = new CancellationTokenSource();
         voiceCts = cts;
+        capture = new CaptureControl(manual);
         SetVoiceState(VoiceState.Listening);
         WarmUpVoice?.Invoke();
-        _ = ListenLoopAsync(cts);
+        _ = ListenLoopAsync(cts, capture);
     }
 
     internal void StopListening()
@@ -225,6 +280,7 @@ public partial class Palette : Window
             voiceCts.Cancel();
             voiceCts.Dispose();
             voiceCts = null;
+            capture = null;
         }
         if (voiceState != VoiceState.Idle)
             SetVoiceState(VoiceState.Idle);
@@ -241,7 +297,7 @@ public partial class Palette : Window
         var ui = Localization.Ui;
         Hint.Text = voiceState switch
         {
-            VoiceState.Listening => ui.ListeningHint,
+            VoiceState.Listening => capture?.Manual == true ? ui.ManualListeningHint : ui.ListeningHint,
             VoiceState.Recognizing => ui.RecognizingHint,
             _ => file == null ? ui.Hint : ui.ActionHint
         };
@@ -256,11 +312,11 @@ public partial class Palette : Window
         WaveScale.ScaleY = active && animate ? .6 : 1;
     }
 
-    async Task ListenLoopAsync(CancellationTokenSource cts)
+    async Task ListenLoopAsync(CancellationTokenSource cts, CaptureControl control)
     {
         try
         {
-            var wav = await VoiceCapture.RecordUtteranceAsync(cts.Token, level =>
+            var wav = await Record(cts.Token, control, level =>
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (voiceCts == cts && voiceState == VoiceState.Listening)
@@ -504,13 +560,22 @@ public partial class Palette : Window
 
     void KeyPressed(object sender, KeyEventArgs e)
     {
+        // Enter ends a manual recording. It must not run the highlighted command before the words arrive.
+        if (e.Key == Key.Enter && voiceState != VoiceState.Idle && capture?.Manual == true)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) FinishListening();
+            return;
+        }
+        // Releasing Ctrl before M leaves a repeating M that must not be typed.
+        if (e.Key == Key.M && e.IsRepeat && (talkKeyDown || Keyboard.Modifiers == ModifierKeys.Control)) { e.Handled = true; return; }
         if (HandleHomeKey(e)) { StopListening(); e.Handled = true; return; }
         if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; return; }
         if (e.Key == Key.M && Keyboard.Modifiers == ModifierKeys.Control && voiceAvailable)
         {
             e.Handled = true;
-            if (voiceState == VoiceState.Idle) StartListening();
-            else StopListening();
+            talkKeyDown = true;
+            PressTalk(Environment.TickCount64);
             return;
         }
         // Any intentional keystroke cancels auto-listening immediately so typing never clashes with voice.
@@ -537,6 +602,13 @@ public partial class Palette : Window
         }
         e.Handled = true;
         Navigate(e.Key, e.IsRepeat);
+    }
+
+    void KeyReleased(object sender, KeyEventArgs e)
+    {
+        if (!talkKeyDown) return;
+        if (e.Key is Key.M or Key.LeftCtrl or Key.RightCtrl) ReleaseTalk(Environment.TickCount64);
+        if (e.Key == Key.M) talkKeyDown = false;
     }
 
     void TextEntered(object sender, TextCompositionEventArgs e)
