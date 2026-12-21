@@ -2,6 +2,10 @@
 
 [Project log](README.md) · [Current behavior](../UX.md) · [Visual specification](../UI.md)
 
+## 2026-12-22 · Three ways to record
+
+**Accepted direction, not implemented.** Voice input starts automatically when the palette opens, by a single press to start and another to stop, or by holding a key or button while speaking. Manual modes suit pauses and noisy places, where automatic stop is unreliable. They do not remove other voices or restore sounds lost to noise suppression. Today a second press cancels the recording, so it must finish and recognize it instead. The hold control is an [open question](../OPEN_QUESTIONS.md).
+
 ## Milestones
 
 - **2026-12-21 · Implemented.** Added the Graphite interface, pinned commands and the recent-file shelf on Home, and the double left Alt gesture (`2480f77`). The scenario suite passed 80 of 80. See [everyday use](#inherited--everyday-use) for the choices behind them.
