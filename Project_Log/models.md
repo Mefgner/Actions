@@ -2,6 +2,14 @@
 
 [Project log](README.md) · [Current runtime and measurements](../ML.md)
 
+## 2026-12-22 · Voice engine work paused
+
+**Accepted · Pause.** Stop voice development for now. Optional Whisper input and the three recording modes stay in the app. The unfinished NVIDIA Parakeet engine, phrase recorder and engine comparison stay on the `voice-input` branch. The planned 60 recordings are cancelled.
+
+- **Reason.** The user doubts that local speech recognition is good enough yet, and voice input has to be reliable to be useful. Keyboard use does not depend on it.
+- **Evidence.** The engine comparison is unfinished. Seven test clips had weak initial consonants, probably from Windows noise suppression, so they cannot rank engines. In silence 73% of samples from the normal microphone path were zero, against 1% in raw mode.
+- **Reopen when** a clearly better small model for mixed Russian and English appears, or the user misses voice input in daily use. Start with raw audio.
+
 ## 2026-12-22 · Voice comparison tools
 
 - **Implemented · Vocabulary hints in the app.** Parakeet receives installed app names and file types and uses beam search. With about 70 hints, seven recordings changed only in `bdf` to `PDF` and `zip` to `ZIP`. Sixteen synthetic English phrases did not change. One character unknown to the model made the library ignore the whole list, so the worker removes such characters.

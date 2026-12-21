@@ -8,6 +8,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-22 · Accepted.** [Voice engine work is paused](models.md#2026-12-22--voice-engine-work-paused). Existing voice input stays.
 - **2026-12-22 · Implemented.** [Three ways to record voice](product.md#2026-12-22--three-ways-to-record): automatic, toggle and hold.
 - **2026-12-22 · Implemented.** [Parakeet hints and voice comparison tools](models.md#2026-12-22--voice-comparison-tools).
 - **2026-12-21 · Accepted.** [Voice accuracy comes first](models.md#2026-12-21--voice-accuracy-first). Vocabulary hints look promising with Parakeet.
