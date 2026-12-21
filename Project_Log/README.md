@@ -8,6 +8,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-22 · Accepted.** [Voice engine work is paused](models.md#2026-12-22--voice-engine-work-paused). Existing voice input stays.
 - **2026-12-22 · Implemented.** [Three ways to record voice](product.md#2026-12-22--three-ways-to-record): automatic, toggle and hold.
 - **2026-12-21 · Accepted.** [Keep Actions self-contained and track unfinished work](architecture.md#2026-12-21--self-contained-repository).
 - **2026-12-21 · Implemented.** [Graphite interface, file shelf and double left Alt](product.md#milestones).
