@@ -4,7 +4,11 @@
 
 ## 2026-12-22 · Three ways to record
 
-**Accepted direction, not implemented.** Voice input starts automatically when the palette opens, by a single press to start and another to stop, or by holding a key or button while speaking. Manual modes suit pauses and noisy places, where automatic stop is unreliable. They do not remove other voices or restore sounds lost to noise suppression. Today a second press cancels the recording, so it must finish and recognize it instead. The hold control is an [open question](../OPEN_QUESTIONS.md).
+**Accepted and implemented.** Voice input starts automatically when the palette opens, by a press to start and another to finish, or by holding while speaking. `Ctrl + M` and the Voice pill serve both manual modes. See [current behavior](../UX.md).
+
+- **Reason.** Automatic stop cuts phrases at pauses and is unreliable in noise. Manual modes let the user decide. They do not remove other voices or restore sounds lost to noise suppression.
+- **Consequence.** A second press finishes the recording. It used to discard it. During a manual recording `Enter` finishes instead of running the highlighted command.
+- **Verified.** Automated checks cover press, hold, takeover and cancellation. A real microphone capture ended 0.33 s after a manual stop. Keyboard and mouse use in the live window is untested.
 
 ## Milestones
 

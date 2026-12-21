@@ -5,7 +5,7 @@
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="{DynamicResource PrimaryText}"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True"
-        PreviewKeyDown="KeyPressed" PreviewTextInput="TextEntered" Deactivated="OnDeactivated">
+        PreviewKeyDown="KeyPressed" PreviewKeyUp="KeyReleased" PreviewTextInput="TextEntered" Deactivated="OnDeactivated">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Focusable" Value="False"/>
@@ -266,6 +266,7 @@
                 </TextBox>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="MicButton" Click="MicClick" Visibility="Collapsed" Style="{StaticResource Pill}"
+                            PreviewMouseLeftButtonDown="MicPressed" PreviewMouseLeftButtonUp="MicReleased" LostMouseCapture="MicCaptureLost"
                             Padding="11,0" MinWidth="84" Margin="0,0,8,0" Background="{DynamicResource QuietControl}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Path x:Name="MicGlyph" Stroke="{DynamicResource SecondaryText}" StrokeThickness="1.45" Stretch="Uniform"

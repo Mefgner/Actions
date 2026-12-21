@@ -160,6 +160,12 @@ internal static class Checks
             Check(cut.SpeechDetected && cut.TotalFrames is >= 36 and <= 39, "capture stops after a long pause");
             Check(!VoiceCapture.Replay(VoiceCapture.BuildWav(Tone(7, 5))).SpeechDetected, "capture ignores silence");
 
+            // Manual recordings keep pauses, drop quiet edges and ignore silence
+            byte[] Manual(byte[] pcm) => VoiceCapture.ReadPcm(VoiceCapture.FinishManual(VoiceCapture.BuildWav(pcm))!);
+            Check(Manual(pausedSpeech).Length >= 3.2 * 32000, "manual recording keeps a long pause");
+            Check(Manual([.. Tone(5, 5), .. Tone(1, 4000), .. Tone(5, 5)]).Length is >= 32000 and < 3 * 32000, "manual recording drops quiet edges");
+            Check(VoiceCapture.FinishManual(VoiceCapture.BuildWav(Tone(2, 5))) == null, "manual recording ignores silence");
+
             // Vocabulary hints and the voice phrase list
             AppIndex.SetForTest("Steam", "IDLE (Python 3.14)", "Windows PowerShell 5.1", "Notepad++");
             var hints = LocalParakeet.Hints();
@@ -240,6 +246,35 @@ internal static class Checks
                 "keyboard footer");
             Snapshot("keys-ru");
             palette.FooterButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CaptureControl? control = null;
+            bool cancelled = false;
+            palette.Transcribe = (_, _) => Task.FromResult<string?>(null);
+            palette.Record = (token, current, _) =>
+            {
+                control = current;
+                cancelled = false;
+                token.Register(() => cancelled = true);
+                return new TaskCompletionSource<byte[]?>().Task;
+            };
+            palette.PressTalk(1000);
+            var held = control!;
+            Check(held.Manual && !held.Finishing && palette.Hint.Text == Localization.Ui.ManualListeningHint, "press starts a manual recording");
+            Snapshot("listening-manual-ru");
+            palette.PressTalk(1200);
+            palette.ReleaseTalk(1600);
+            Check(control == held && held.Finishing && !cancelled && palette.Hint.Text == Localization.Ui.RecognizingHint, "release after a hold finishes");
+            palette.PressTalk(5000);
+            palette.ReleaseTalk(5100);
+            var toggled = control!;
+            Check(toggled != held && !toggled.Finishing, "short press keeps recording");
+            palette.PressTalk(9000);
+            Check(control == toggled && !toggled.Finishing, "second press waits for release");
+            palette.ReleaseTalk(9050);
+            Check(toggled.Finishing && !cancelled, "second short press finishes without cancelling");
+            palette.PressTalk(12000);
+            palette.StopListening();
+            palette.ReleaseTalk(13000);
+            Check(cancelled && !control!.Finishing && palette.Hint.Text == Localization.Ui.Hint, "cancelled recording stays cancelled");
             palette.SetVoiceState(VoiceState.Listening);
             Check(palette.Wave.Visibility == Visibility.Visible && palette.MicGlyph.Visibility == Visibility.Collapsed,
                 "waveform replaces microphone");

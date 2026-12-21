@@ -189,9 +189,18 @@ internal static class VoiceComparison
             return levels.Length == 0 ? "no audio" : $"{samples.Length / 16000.0:0.00} s, zero samples {100.0 * samples.Count(x => x == 0) / samples.Length:0}%, " +
                 $"quiet {Db(levels[levels.Length / 10]):0} dBFS, median {Db(levels[levels.Length / 2]):0} dBFS, loud {Db(levels[^1]):0} dBFS";
         }
+        // A manual stop must end the real capture soon after the release, with a short tail.
+        var control = new CaptureControl(manual: true);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var manual = VoiceCapture.RecordUtteranceAsync(CancellationToken.None, control);
+        Thread.Sleep(1500);
+        control.Finish();
+        double pressed = clock.Elapsed.TotalSeconds;
+        bool ended = manual.Wait(TimeSpan.FromSeconds(3));
         File.WriteAllText(Path.Combine(directory, "voice-streams.txt"),
-            $"Raw mode reported by the device: {RawVoiceCapture.IsSupported()}\nCurrent: {Levels(current.Result)}\nRaw: {Levels(raw.Result)}\n");
-        return raw.Result.Wav == null || current.Result.Wav == null ? 1 : 0;
+            $"Raw mode reported by the device: {RawVoiceCapture.IsSupported()}\nCurrent: {Levels(current.Result)}\nRaw: {Levels(raw.Result)}\n" +
+            (ended ? $"Manual stop: ended {clock.Elapsed.TotalSeconds - pressed:0.00} s after release\n" : "Manual stop: FAILED\n"));
+        return !ended || raw.Result.Wav == null || current.Result.Wav == null ? 1 : 0;
     }
 
     /// <summary>Checks switching, cancellation, idle unloading and shutdown with the real engines and one recording.</summary>

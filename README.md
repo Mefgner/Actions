@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 
 What **Actions Setup** does:
 - Installs Actions, all `locales/*.json` overlays, and the compact local ML worker into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
-- Lets you choose **offline multilingual voice input (Whisper)**: **Base (~57 MB, bundled offline default)**, **Small (~181 MB, best Russian & multilingual)**, or **Do not install voice input (0 MB, keyboard only)**, plus an **Auto-listen when Actions opens** toggle (cancels immediately on first keystroke; also toggleable anytime from the tray menu or with `Ctrl + M`).
+- Lets you choose **offline multilingual voice input (Whisper)**: **Base (~57 MB, bundled offline default)**, **Small (~181 MB, best Russian & multilingual)**, or **Do not install voice input (0 MB, keyboard only)**, plus an **Auto-listen when Actions opens** toggle (cancels immediately on first keystroke; also toggleable anytime from the tray menu).
 - Optionally adds **Start with Windows** (`HKCU\...\Run\Actions` with `--background` so it starts quietly in the tray on login). You can also toggle **Start with Windows** anytime from the system tray menu.
 - Optionally creates a **Start Menu** shortcut (`Actions`).
 - Registers Actions in **Windows Settings → Apps → Installed apps** for clean one-click uninstall (or run `Actions.exe --uninstall` / click **Uninstall** in `ActionsSetup.exe`).
@@ -54,7 +54,7 @@ What **Actions Setup** does:
 - Type a link (`github.com`, `localhost:3000`, `https://...`) or an existing folder path (`%AppData%`, `C:\Windows`) to open it directly.
 - Search the web with `? query`, `g query`, `yt query`, `wiki query`, or simply type any free-form query — configure your default search engine (Google, DuckDuckGo, Bing, Perplexity, YouTube, Wikipedia) in **Settings...** from the tray menu (or type `actions settings`).
 - Try built-in actions (`browser`, `open downloads`, `calculator`, `notepad`, `task manager`, `lock pc`, `dark mode`, `clean clipboard`, `settings`, `microphone`, `mute sound`) or launch any installed Start Menu app by name.
-- Try natural-language phrasing (`show my downloaded files`, `set speaker volume to 45 percent`, `хочу что-нибудь записать`) or voice input (`Alt + Space` auto-listens when installed, or `Ctrl + M`).
+- Try natural-language phrasing (`show my downloaded files`, `set speaker volume to 45 percent`, `хочу что-нибудь записать`) or voice input (`Alt + Space` auto-listens when installed; press `Ctrl + M` to start and stop, or hold it while speaking).
 - Choose **Auto**, **Russian**, or **English** under **Settings → Speech language**. The **UI Language** setting controls the interface.
 
 ## Search & Local ML Worker

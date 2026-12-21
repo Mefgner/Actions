@@ -26,6 +26,25 @@ internal sealed record VoiceCaptureReport(
 /// <summary>Why speech detection ended a capture. None means it was still listening when the audio ended.</summary>
 internal enum CaptureStop { None, Silence, TooLong, NoSpeech }
 
+/// <summary>Lets the user decide when a live capture ends. One instance serves one capture.</summary>
+internal sealed class CaptureControl(bool manual)
+{
+    volatile bool manual = manual;
+    volatile bool finishing;
+
+    /// <summary>Speech detection no longer ends the capture. Audio recorded so far is kept.</summary>
+    public bool Manual => manual;
+    public bool Finishing => finishing;
+    public void TakeOver() => manual = true;
+
+    /// <summary>Ends the capture and keeps the audio, unlike cancellation.</summary>
+    public void Finish()
+    {
+        manual = true;
+        finishing = true;
+    }
+}
+
 /// <summary>
 /// Captures 16 kHz 16-bit mono PCM audio via native Windows WinMM (zero external dependencies)
 /// with adaptive low-floor VAD, generous pre-roll, and automatic peak normalization for Whisper.
@@ -46,6 +65,7 @@ internal static class VoiceCapture
     const int MaxWaitFrames = 95;          // ~6.1 s wait if user stays silent
     const int MaxSpeechFrames = 125;       // ~8.0 s max utterance length
 
+    const int FinishTailFrames = 4;        // ~256 ms kept after a manual stop so the last sound is not cut
     const int MaxManualBytes = SampleRate * 2 * 30; // Stop a forgotten manual recording after 30 s
 
     const double MinNoiseFloor = 30.0;
@@ -73,12 +93,26 @@ internal static class VoiceCapture
 
     /// <summary>
     /// Records one spoken command and returns a normalized 16 kHz mono WAV byte array,
-    /// or null if cancelled or only silence was heard.
+    /// or null if cancelled or only silence was heard. The control can replace automatic stopping at any time.
     /// </summary>
-    public static async Task<byte[]?> RecordUtteranceAsync(CancellationToken token, Action<double>? onLevel = null)
+    public static async Task<byte[]?> RecordUtteranceAsync(CancellationToken token, CaptureControl control, Action<double>? onLevel = null)
     {
-        var report = await RecordDetailedAsync(token, recordRawAll: false, onLevel: onLevel).ConfigureAwait(false);
-        return report.ProcessedWav;
+        var report = await Task.Run(() => RecordSync(token, true, onLevel, control: control), CancellationToken.None)
+            .ConfigureAwait(false);
+        if (!control.Manual) return report.ProcessedWav;
+        return token.IsCancellationRequested || report.RawWav == null ? null : FinishManual(report.RawWav);
+    }
+
+    /// <summary>Normalizes a manual recording without its quiet edges. Pauses inside stay. Returns null for silence.</summary>
+    internal static byte[]? FinishManual(byte[] rawWav)
+    {
+        var frames = ReadPcm(rawWav).Chunk(FrameBytes).ToArray();
+        int first = Array.FindIndex(frames, frame => ComputeRms(frame) >= MinKeepRms);
+        if (first < 0) return null;
+        int last = Array.FindLastIndex(frames, frame => ComputeRms(frame) >= MinKeepRms);
+        first = Math.Max(0, first - PreRollFrames);
+        last = Math.Min(frames.Length - 1, last + PreRollFrames);
+        return BuildWav(NormalizePcm(frames[first..(last + 1)].SelectMany(frame => frame).ToArray()).Pcm);
     }
 
     /// <summary>
@@ -179,7 +213,8 @@ internal static class VoiceCapture
     static double NormalizeDisplayLevel(double rms) =>
         Math.Clamp(Math.Log10(1.0 + rms / 140.0) / 1.5, 0.0, 1.0);
 
-    static VoiceCaptureReport RecordSync(CancellationToken token, bool recordRawAll, Action<double>? onLevel, bool untilCancelled = false)
+    static VoiceCaptureReport RecordSync(CancellationToken token, bool recordRawAll, Action<double>? onLevel,
+        bool untilCancelled = false, CaptureControl? control = null)
     {
         var format = new WaveFormatEx
         {
@@ -196,6 +231,7 @@ internal static class VoiceCapture
         var rawAll = recordRawAll ? new MemoryStream(SampleRate * 2 * 6) : null;
         var detector = new UtteranceDetector();
         bool stopping = false;
+        int tailFrames = 0;
         string? openError = null;
 
         nint hWaveIn = 0;
@@ -215,7 +251,10 @@ internal static class VoiceCapture
 
                 double rms = ComputeRms(frame);
                 onLevel?.Invoke(NormalizeDisplayLevel(rms));
-                if (untilCancelled ? rawAll!.Length >= MaxManualBytes : detector.Push(frame, rms))
+                bool ended = untilCancelled || control?.Manual == true
+                    ? rawAll!.Length >= MaxManualBytes || control?.Finishing == true && ++tailFrames >= FinishTailFrames
+                    : detector.Push(frame, rms);
+                if (ended)
                 {
                     stopping = true;
                     done.Set();
