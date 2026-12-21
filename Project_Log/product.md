@@ -12,7 +12,7 @@
 
 ## Milestones
 
-- **2026-12-21 · Implemented.** Added the Graphite interface, pinned commands and the recent-file shelf on Home, and the double left Alt gesture (`2480f77`). The scenario suite passed 80 of 80. See [everyday use](#inherited--everyday-use) for the choices behind them.
+- **2026-12-21 · Implemented.** Added the Graphite interface, pinned commands and the recent-file shelf on Home, and the double left Alt gesture (`52ed13b`). The scenario suite passed 80 of 80. See [everyday use](#inherited--everyday-use) for the choices behind them.
 - **2026-12-19 · Implemented.** Added inline tools, web search, app launching and settings (`d6772fb`), then history and theme selection (`8610a1c`).
 - **2026-12-19 · Implemented.** Unified volume changes and introduced keyboard adjustment before applying a relative change (`de04d6b`, `5aae2e7`).
 - **2026-12-18 · Implemented.** First Windows palette and live preview of relative volume changes (`17583c5`, `833caea`).
