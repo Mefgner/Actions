@@ -172,7 +172,7 @@ public partial class Palette
     {
         var ui = Localization.Ui;
         bool tile = tileIndex >= 0;
-        Footer.Visibility = tile || items.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Footer.Visibility = tile || Shown.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (Footer.Visibility != Visibility.Visible) return;
         string hint, keys;
         if (tile)
@@ -182,7 +182,7 @@ public partial class Palette
         }
         else
         {
-            var item = items[selected];
+            var item = Shown[selected];
             hint = item.Effect;
             if (item.SupportsPercent && item.Percent is int percent && (!item.IsRelativePercent || Adjusting))
                 hint = Localization.FormatTemplate(ui.VolumeEffect, percent.ToString());
@@ -365,8 +365,8 @@ public partial class Palette
             TileFocusBar.Visibility = Visibility.Collapsed;
             TileFocusOffset.BeginAnimation(TranslateTransform.XProperty, null);
         }
-        SelectionBar.Visibility = index < 0 && items.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (items.Length > 0 && Results.Items.Count > selected && Results.Items[selected] is Row row)
+        SelectionBar.Visibility = index < 0 && Shown.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (Shown.Length > 0 && Results.Items.Count > selected && Results.Items[selected] is Row row)
             row.Update(row.Item, index < 0, row.Verb);
         UpdateFooter();
     }
@@ -457,7 +457,7 @@ public partial class Palette
 
     void MoveSelection()
     {
-        SelectionBar.Visibility = tileIndex < 0 && items.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectionBar.Visibility = tileIndex < 0 && Shown.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         double target = 44 * selected;
         if (target == (double)SelectionOffset.GetAnimationBaseValue(TranslateTransform.YProperty)) return;
         double from = SelectionOffset.Y;

@@ -597,7 +597,27 @@ internal static class Checks
         palette.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
         Check(ReferenceEquals(calculator, palette.Results.Items[0]) && palette.Results.IsHitTestVisible,
             "reuse predicted row after refresh");
+
+        palette.Query.Text = "calculator";
+        palette.Refresh();
+        palette.Predict = (_, _) => new TaskCompletionSource<ModelPrediction[]>().Task;
+        palette.Query.Text = "weather tomorrow";
+        palette.Refresh();
+        Check(palette.Results.Items.Count == 1 && ((Row)palette.Results.Items[0]).Item.Id == Command.WebSearch &&
+            palette.Footer.Visibility == Visibility.Visible && palette.SelectionBar.Visibility == Visibility.Visible &&
+            !palette.Results.IsHitTestVisible, "no empty frame between a match and the model answer");
+        var before = executed();
+        palette.Navigate(Key.Down);
+        palette.Navigate(Key.Tab);
+        palette.Confirm();
+        Check(ReferenceEquals(before, executed()), "first web preview cannot run");
         palette.Predict = null;
+        palette.Query.Text = "volume 4";
+        palette.Refresh();
+        palette.Query.Text = "volume 45";
+        Check(palette.Editor.Visibility == Visibility.Visible, "slider stays between keystrokes");
+        palette.Refresh();
+        Check(palette.Editor.IsHitTestVisible && palette.Volume.Value == 45, "slider follows the query");
         AppIndex.SetForTest("Steam", "SteamVR");
         palette.Query.Text = "steam";
         palette.Refresh();

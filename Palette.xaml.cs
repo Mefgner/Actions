@@ -48,8 +48,11 @@ public partial class Palette : Window
 
     readonly DispatcherTimer timer = new();
     long lastSearch;
-    string? modelRowsQuery;
+    string? answeredQuery; // The query whose results are painted now
     Suggestion[] items = [];
+    // Rows painted while the model runs. They keep the layout still and can never execute.
+    Suggestion[] preview = [];
+    Suggestion[] Shown => items.Length > 0 ? items : preview;
     int selected;
     (Command, string?)? pinned;
     static (Command, string?) Identity(Suggestion item) =>
@@ -115,6 +118,7 @@ public partial class Palette : Window
     string? copiedVerbOverride;
     int copyGeneration;
     nint previous;
+    EventHandler? reveal;
     internal Action<Suggestion> Execute = WindowsActions.Execute;
     internal Func<int> ReadVolume = WindowsActions.ReadVolume;
     bool hotkeyRegistered = true;
@@ -173,16 +177,16 @@ public partial class Palette : Window
             SetWindowPos(hwnd, 0, area.Left + (area.Width - (int)(Width * scale)) / 2,
                 area.Top + top, 0, 0, 0x15);
             bool animate = ShowActivated && Opacity > 0 && SystemParameters.ClientAreaAnimation;
-            if (animate) Opacity = 0.01;
-            Show();
-            if (ShowActivated) _ = LoadFilesAsync();
             if (animate)
             {
-                BeginAnimation(OpacityProperty, new DoubleAnimation(0.01, 1.0, TimeSpan.FromMilliseconds(110))
-                {
-                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-                });
+                // The finished fade still holds the property, so a plain assignment has no effect.
+                BeginAnimation(OpacityProperty, null);
+                Opacity = 0.01;
             }
+            Cloak(hwnd, true);
+            Show();
+            RevealWhenPainted(hwnd, animate);
+            if (ShowActivated) _ = LoadFilesAsync();
             if (ShowActivated) SetForegroundWindow(hwnd);
         }
         if (ShowActivated)
@@ -192,6 +196,41 @@ public partial class Palette : Window
         }
         if (voiceAvailable && Transcribe != null && IsAutoListenEnabled?.Invoke() == true && Query.Text == "")
             StartListening(manual: false);
+    }
+
+    /// <summary>
+    /// Windows shows the picture from the last session until WPF paints a new one.
+    /// Keep the window cloaked until then. It already has focus and receives typing.
+    /// </summary>
+    void RevealWhenPainted(nint hwnd, bool animate)
+    {
+        CancelReveal();
+        int frames = 0;
+        reveal = (_, _) =>
+        {
+            // The render thread presents a frame after this event, so wait for the ones that follow.
+            if (++frames < 3) return;
+            CancelReveal();
+            Cloak(hwnd, false);
+            if (!animate) return;
+            BeginAnimation(OpacityProperty, new DoubleAnimation(0.01, 1.0, TimeSpan.FromMilliseconds(110))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            });
+        };
+        CompositionTarget.Rendering += reveal;
+    }
+
+    void CancelReveal()
+    {
+        if (reveal != null) CompositionTarget.Rendering -= reveal;
+        reveal = null;
+    }
+
+    static void Cloak(nint hwnd, bool on)
+    {
+        int value = on ? 1 : 0;
+        _ = DwmSetWindowAttribute(hwnd, 13, ref value, sizeof(int));
     }
 
     internal void Dismiss(bool restore = true)
@@ -204,6 +243,7 @@ public partial class Palette : Window
         StopListening();
         talkPressed = talkKeyDown = false;
         if (!IsVisible) return;
+        CancelReveal();
         Hide();
         if (restore && previous != 0) SetForegroundWindow(previous);
     }
@@ -364,9 +404,9 @@ public partial class Palette : Window
         if (Query.Text.Length != 0) FocusTile(-1);
         CancelPrediction();
         Adjusting = false;
-        Editor.Visibility = Error.Visibility = Visibility.Collapsed;
+        Error.Visibility = Visibility.Collapsed;
         pending = true;
-        Results.IsHitTestVisible = false;
+        Results.IsHitTestVisible = Editor.IsHitTestVisible = false;
         if (Shelf.IsVisible || Query.Text.Length <= 1 || Environment.TickCount64 - lastSearch >= 200)
         {
             Refresh();
@@ -390,44 +430,43 @@ public partial class Palette : Window
             file != null ? ActionCatalog.ForFile(file.FilePath, Query.Text) : hits.Select(x => x.Item).ToArray();
         copiedVerbOverride = null;
         pending = false;
-        Results.IsHitTestVisible = true;
+        var painted = Results.Items.Cast<Row>().Select(x => x.Item).ToArray();
+        preview = [];
+        Results.IsHitTestVisible = Editor.IsHitTestVisible = true;
         Error.Visibility = Visibility.Collapsed;
         UpdateSelection();
         UpdateHome();
         if (recent || file != null)
         {
-            modelRowsQuery = null;
+            answeredQuery = null;
             RenderRows();
             if (file != null && items.Length == 0) ShowError(Localization.Ui.NoFileMatch);
             return;
         }
 
         bool waitingForModel = Predict != null && Search.NeedsModel(Query.Text, hits);
-        bool previewOnly = items.Length == 0 && waitingForModel;
-        if (previewOnly && modelRowsQuery != null &&
-            (Query.Text.StartsWith(modelRowsQuery, StringComparison.OrdinalIgnoreCase) ||
-             modelRowsQuery.StartsWith(Query.Text, StringComparison.OrdinalIgnoreCase)))
+        if (items.Length == 0 && waitingForModel)
         {
-            // Keep the last prediction visible through nearby edits, but never execute it.
-            Results.IsHitTestVisible = false;
-        }
-        else if (previewOnly && EnableWebFallback &&
-            Results.Items.Count == 1 && Results.Items[0] is Row { Item.Id: Command.WebSearch } web &&
-            Search.BuildWebFallback(Query.Text) is { } preview)
-        {
-            // Keep the search row painted while the model runs. No action is armed yet.
-            Results.IsHitTestVisible = false;
-            web.Update(preview, true, preview.Verb);
+            // Keep the last answer through nearby edits, otherwise show the search row.
+            // The model answers in place, without an empty frame in between.
+            if (answeredQuery != null && painted is not [{ Id: Command.WebSearch }] &&
+                (Query.Text.StartsWith(answeredQuery, StringComparison.OrdinalIgnoreCase) ||
+                 answeredQuery.StartsWith(Query.Text, StringComparison.OrdinalIgnoreCase)))
+                preview = painted;
+            else
+            {
+                answeredQuery = null;
+                if (EnableWebFallback && Search.BuildWebFallback(Query.Text) is { } web) preview = [web];
+            }
+            Results.IsHitTestVisible = Editor.IsHitTestVisible = false;
         }
         else
         {
-            modelRowsQuery = null;
-            if (items.Length == 0 && !waitingForModel && EnableWebFallback)
+            if (items.Length == 0 && EnableWebFallback)
                 ApplyWebFallback();
-            RenderRows();
+            answeredQuery = items.Length > 0 && !Home ? Query.Text : null;
         }
-
-        if (!Results.IsHitTestVisible) Footer.Visibility = Visibility.Collapsed;
+        RenderRows();
         if (waitingForModel)
         {
             prediction = new CancellationTokenSource();
@@ -465,26 +504,28 @@ public partial class Palette : Window
     {
         var ml = await Predict!(text, token);
         if (token.IsCancellationRequested || Query.Text != text) return;
-        Results.IsHitTestVisible = true;
+        Results.IsHitTestVisible = Editor.IsHitTestVisible = true;
+        preview = [];
         var merged = ml.Length > 0 ? Search.Merge(lexical, ml) : lexical;
         if (merged.Length > 0 && (Adjusting || merged.SequenceEqual(lexical))) return;
-        modelRowsQuery = lexical.Length == 0 && merged.Length > 0 ? text : null;
         items = merged.Select(x => x.Item).ToArray();
         UpdateSelection();
         if (items.Length == 0 && EnableWebFallback)
             ApplyWebFallback();
+        answeredQuery = items.Length > 0 ? text : null;
         RenderRows();
     }
 
     void RenderRows()
     {
-        Rule.Visibility = items.Length == 0 && file == null && !Home ? Visibility.Collapsed : Visibility.Visible;
+        var shown = Shown;
+        Rule.Visibility = shown.Length == 0 && file == null && !Home ? Visibility.Collapsed : Visibility.Visible;
         MoveSelection();
-        while (Results.Items.Count > items.Length)
+        while (Results.Items.Count > shown.Length)
             Results.Items.RemoveAt(Results.Items.Count - 1);
-        for (int index = 0; index < items.Length; index++)
+        for (int index = 0; index < shown.Length; index++)
         {
-            var item = items[index];
+            var item = shown[index];
             bool isSelected = index == selected && tileIndex < 0;
             string verb = isSelected && copiedVerbOverride != null
                 ? copiedVerbOverride
@@ -502,15 +543,15 @@ public partial class Palette : Window
             else Results.Items[index] = row;
         }
         Editor.Visibility = Visibility.Collapsed;
-        if (items.Length > 0)
+        if (shown.Length > 0)
         {
-            var current = items[selected];
+            var current = shown[selected];
             if (current.IsRelativePercent && current.Percent == null)
             {
                 try
                 {
                     current = current with { Percent = current.ResolveRelativePercent(ReadVolume()) };
-                    items[selected] = current;
+                    shown[selected] = current;
                 }
                 catch (Exception)
                 {
@@ -596,6 +637,8 @@ public partial class Palette : Window
             if (e.Key == Key.Right && Editor.Visibility == Visibility.Visible && Query.CaretIndex == Query.Text.Length)
             {
                 e.Handled = true;
+                if (pending) Refresh();
+                if (items.Length == 0 || Editor.Visibility != Visibility.Visible) return;
                 Adjust();
                 Navigate(Key.Right, e.IsRepeat);
             }
@@ -770,6 +813,7 @@ public partial class Palette : Window
         Error.Visibility = Visibility.Visible;
     }
 
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(nint hwnd);
