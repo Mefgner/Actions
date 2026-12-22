@@ -4,7 +4,7 @@
 
 ## 2026-12-22 · Primary and secondary shortcut
 
-**Accepted and implemented** in Setup 0.4.3. The user chooses a primary chord and a secondary double tap of Alt, Ctrl, AltGr or Shift, each from its own list. Either can be off.
+**Accepted and implemented** in Setup 0.4.3, tried live. The user chooses a primary chord and a secondary double tap of Alt, Ctrl, AltGr or Shift, each from its own list. Either can be off.
 
 - **Reason.** The user could not find the shortcut settings and wanted more keys.
 - **Theme.** Switching it now keeps the palette open. It used to freeze for over a second, so a second press was lost and the window closed.
