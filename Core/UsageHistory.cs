@@ -8,9 +8,10 @@ namespace Actions;
 
 internal sealed record UsageEntry(int Count, long LastUtcSeconds, long Sequence = 0);
 
-/// <summary>
-/// Tracks command frecency (frequency + recency) and recent query history in %LocalAppData%\Actions\history.json.
-/// </summary>
+/// <summary>Ranks home suggestions by use, keeps pins and recalls recent queries.</summary>
+/// <remarks>
+/// Checks must call ClearInMemoryForTest first. Otherwise they write to the user's real history.
+/// </remarks>
 internal static class UsageHistory
 {
     static readonly Dictionary<string, UsageEntry> stats = new(StringComparer.OrdinalIgnoreCase);
@@ -31,7 +32,7 @@ internal static class UsageHistory
             if (pins.Count >= 3 || !ActionCatalog.All.Any(a => a.Id == id)) return false;
             pins.Add(id);
         }
-        if (!inMemory) Localization.SavePins(string.Join(',', pins));
+        if (!inMemory) UserSettings.SavePins(string.Join(',', pins));
         return true;
     }
 
@@ -41,7 +42,7 @@ internal static class UsageHistory
     {
         if (loaded) return;
         loaded = true;
-        foreach (var name in Localization.LoadPins().Split(',', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var name in UserSettings.LoadPins().Split(',', StringSplitOptions.RemoveEmptyEntries))
             if (pins.Count < 3 && Enum.TryParse<Command>(name, out var id) &&
                 ActionCatalog.All.Any(a => a.Id == id) && !pins.Contains(id)) pins.Add(id);
         try

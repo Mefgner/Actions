@@ -5,6 +5,7 @@ using System.Windows.Controls;
 
 namespace Actions;
 
+/// <summary>The settings dialog.</summary>
 public partial class SettingsWindow : Window
 {
     readonly Action<ShortcutPreset> switchShortcut;
@@ -41,7 +42,7 @@ public partial class SettingsWindow : Window
 
     void ShowFilesChanged(object sender, RoutedEventArgs e)
     {
-        if (!loading) Localization.SaveShowFiles(ShowFilesBox.IsChecked == true);
+        if (!loading) UserSettings.SaveShowFiles(ShowFilesBox.IsChecked == true);
     }
 
     internal void DisplayShortcut(ShortcutPreset currentShortcut, bool doubleAltEnabled)
@@ -68,7 +69,7 @@ public partial class SettingsWindow : Window
     void LoadValues()
     {
         ShowFilesBox.Content = Localization.Ui.ShowFiles;
-        ShowFilesBox.IsChecked = Localization.ShowFiles;
+        ShowFilesBox.IsChecked = UserSettings.ShowFiles;
 
         LanguageBox.Items.Clear();
         var enItem = new ComboBoxItem { Content = "English", Tag = "en" };
@@ -82,7 +83,7 @@ public partial class SettingsWindow : Window
                 LanguageBox.SelectedItem = item;
         }
 
-        var activeTheme = Localization.LoadTheme();
+        var activeTheme = UserSettings.LoadTheme() ?? ThemeManager.DefaultMode;
         for (int i = 0; i < ThemeBox.Items.Count; i++)
         {
             if (ThemeBox.Items[i] is ComboBoxItem item &&
@@ -108,10 +109,10 @@ public partial class SettingsWindow : Window
         if (whisper is { IsAvailable: true })
         {
             VoiceCard.Visibility = Visibility.Visible;
-            AutoListenBox.IsChecked = Localization.LoadAutoListen();
+            AutoListenBox.IsChecked = UserSettings.LoadAutoListen();
 
             MicBox.Items.Clear();
-            int savedMic = Localization.LoadMicDeviceIndex();
+            int savedMic = UserSettings.LoadMicDeviceIndex();
             var defItem = new ComboBoxItem { Content = "System default microphone", Tag = -1 };
             MicBox.Items.Add(defItem);
             if (savedMic == -1) MicBox.SelectedItem = defItem;
@@ -160,7 +161,7 @@ public partial class SettingsWindow : Window
         if (loading) return;
         if (ThemeBox.SelectedItem is ComboBoxItem { Tag: string mode })
         {
-            Localization.SaveTheme(mode);
+            UserSettings.SaveTheme(mode);
             ThemeManager.Apply(mode);
         }
     }
@@ -170,7 +171,7 @@ public partial class SettingsWindow : Window
         if (loading) return;
         if (SearchEngineBox.SelectedItem is ComboBoxItem { Tag: string id })
         {
-            Localization.SaveSearchEngine(id);
+            UserSettings.SaveSearchEngine(id);
             refreshTray();
         }
     }
@@ -185,7 +186,7 @@ public partial class SettingsWindow : Window
     void AutoListenChanged(object sender, RoutedEventArgs e)
     {
         if (loading) return;
-        Localization.SaveAutoListen(AutoListenBox.IsChecked == true);
+        UserSettings.SaveAutoListen(AutoListenBox.IsChecked == true);
         refreshTray();
     }
 
@@ -194,7 +195,7 @@ public partial class SettingsWindow : Window
         if (loading) return;
         if (MicBox.SelectedItem is ComboBoxItem { Tag: int id })
         {
-            Localization.SaveMicDeviceIndex(id);
+            UserSettings.SaveMicDeviceIndex(id);
             if (micTestCts != null)
             {
                 StopMicTest();

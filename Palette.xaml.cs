@@ -41,6 +41,7 @@ internal sealed class Row(Suggestion item, bool selected, string verb) : INotify
 
 internal enum VoiceState { Idle, Listening, Recognizing }
 
+/// <summary>The palette window: input, debounced search, adjustment, voice states and confirmation.</summary>
 public partial class Palette : Window
 {
     static readonly Brush CaretBrushActive = new SolidColorBrush(Color.FromRgb(0xFE, 0x57, 0x22));

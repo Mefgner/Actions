@@ -7,14 +7,16 @@ This file is shared across coding harnesses (Codex, Antigravity, and others) so 
 - [ABSTRACT.md](ABSTRACT.md) — product intent and principles for trade-offs. Rewrite it freely, including in full, when the confirmed product direction changes substantially.
 - [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md) — consult when evaluating proposals or planning a trial.
 - [Project log](Project_Log/README.md) and the relevant topic before recommending changes. Respect settled choices and exclusions until the user reopens them. Archived entries are historical.
-- [ADDING_FEATURES.md](ADDING_FEATURES.md) — file map, hard invariants, step-by-step recipes, and verification commands.
+- [MODULES.md](MODULES.md) — generated map of every module. Use it to find the file, then read the `<remarks>` above its main type.
+- [ADDING_FEATURES.md](ADDING_FEATURES.md) — where to edit, hard invariants, step-by-step recipes, and verification commands.
 - [Architecture.md](Architecture.md), [UX.md](UX.md), [UI.md](UI.md), [ML.md](ML.md) — concise system specs.
 
 ## 2. Core Rules
 - **Chat language:** Code, comments, and docs are **English-first**, but **always reply to the user in the language they write in** (never slip into English in chat when the user writes in another language).
 - **AI-to-AI language:** Write everything one AI writes for another in concise English to save tokens: task briefs, handoffs, thread messages, reviews and reports. Keep quotes, transcripts and test phrases in the original language.
 - **English core, overlays for other languages:** Non-English UI strings, aliases, search grammar, layouts, and ML `scriptChars` belong exclusively in `locales/*.json`.
-- **Single source of truth:** Define actions declaratively in `ActionCatalog.cs`; avoid scattered `switch (item.Id)` blocks.
+- **Single source of truth:** Define actions declaratively in `Core/ActionCatalog.cs`; avoid scattered `switch (item.Id)` blocks.
+- **Core stays portable:** Put logic without WPF or Windows APIs in `Core/`. It never depends on the app. See [Architecture](Architecture.md#layers).
 - **Self-contained repository:** Actions must make sense when cloned alone. Never link to files outside it or require them. Summarize outside evidence here instead.
 - **No unrequested dependencies:** Keep the C# app zero-NuGet and keep RAM/CPU overhead minimal.
 

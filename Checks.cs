@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -12,6 +14,7 @@ using System.Windows.Media.Imaging;
 
 namespace Actions;
 
+/// <summary>Automated checks behind --check, --check-model and --check-window, with rendered snapshots.</summary>
 internal static class Checks
 {
     static void Check(bool valid, string name)
@@ -85,6 +88,7 @@ internal static class Checks
             Localization.Reload();
             Localization.SetLanguage("en", persist: false);
             Check(Localization.Overlays.Any(p => p.Code == "ru"), "ru overlay discovered");
+            CheckPartialPack(directory);
             Check(ActionCatalog.Home[0].Title == "Downloads", "en ui with overlay active");
             Check(Search.Find("звук").Length == 3, "overlay limit");
             Check(Search.Find("выключи звук").First().Id == Command.Mute, "overlay mute");
@@ -172,6 +176,8 @@ internal static class Checks
             short peakOut = (short)(normPcm[0] | (normPcm[1] << 8));
             Check(peakIn == 2000 && gain > 10.0 && peakOut >= 22000, "voice auto-gain normalization");
 
+            CheckDesktopCalls();
+
             // UI switching check (en -> ru -> en)
             Localization.SetLanguage("ru", persist: false);
             Check(ActionCatalog.Home[0].Title == "Загрузки" && Localization.Ui.Hint == "Что сделать?", "ru ui overlay");
@@ -224,7 +230,7 @@ internal static class Checks
             Check(settings.DoubleAltBox.Visibility == Visibility.Visible && settings.DoubleAltBox.IsChecked == false,
                 "optional gesture alongside a chord");
             settings.Close();
-            Check(palette.EffectText.Text == Localization.GetActiveActionLocale(Command.Downloads)?.Effect,
+            Check(palette.EffectText.Text == Localization.GetActiveActionLocale(nameof(Command.Downloads))?.Effect,
                 "localized action effect");
             palette.FooterButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(palette.KeyHints.Visibility == Visibility.Visible && palette.KeyHints.Text.Contains("Ctrl + P"),
@@ -408,7 +414,7 @@ internal static class Checks
             palette.Navigate(Key.Down);
             Snapshot("selection-dark", transparent: true);
             palette.SetShelf(new(samples, false));
-            Check(palette.SelectionBar.Height == 44 && palette.EffectText.Text == Localization.GetActiveActionLocale(Command.LockScreen)?.Effect,
+            Check(palette.SelectionBar.Height == 44 && palette.EffectText.Text == Localization.GetActiveActionLocale(nameof(Command.LockScreen))?.Effect,
                 "constant-height highlight and current command description");
             Snapshot("graphite-dark-ru");
             var report = samples[0] with { FilePath = @"C:\Documents\Итоги проекта за декабрь.pdf", LastWriteUtcSeconds = 1782864000 };
@@ -465,7 +471,7 @@ internal static class Checks
         try
         {
             Check(registered, "Global shortcut unavailable");
-            Check(doubleAltEnabled == (active.IsDoubleAltOnly || Localization.LoadDoubleAltEnabled()), "Double Alt registration failed");
+            Check(doubleAltEnabled == (active.IsDoubleAltOnly || UserSettings.LoadDoubleAltEnabled()), "Double Alt registration failed");
             long time = 0;
             void DoubleTap(ushort flags = 0)
             {
@@ -591,6 +597,54 @@ internal static class Checks
         palette.Confirm();
         Check(executed()?.Payload == "SteamVR.lnk", "selected shortcut survives refresh");
         AppIndex.SetForTest();
+    }
+
+    /// <summary>Records what actions ask the desktop to do, so checks can run them without side effects.</summary>
+    class RecordingDesktop : DispatchProxy
+    {
+        public readonly List<string> Calls = [];
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            Calls.Add($"{method!.Name}({string.Join(", ", args ?? [])})");
+            return null;
+        }
+    }
+
+    static void CheckPartialPack(string directory)
+    {
+        var packs = Directory.CreateDirectory(Path.Combine(directory, "partial-pack")).FullName;
+        File.WriteAllText(Path.Combine(packs, "xx.json"),
+            """{ "code": "xx", "name": "Partial", "ui": { "hint": "Custom", "closeLabel": null }, "search": { "leadingVerbs": ["zzopen"] } }""");
+        try
+        {
+            Localization.Reload(packs);
+            Localization.SetLanguage("xx", persist: false);
+            Check(Localization.Ui is { Hint: "Custom", CloseLabel: "Close", BackLabel: "Back" }, "missing and null strings fall back to English");
+            Check(Search.Find("zzopen notepad").First().Id == Command.Notepad, "search rebuilds its rules when packs change");
+        }
+        finally
+        {
+            Localization.Reload();
+            Localization.SetLanguage("en", persist: false);
+        }
+    }
+
+    static void CheckDesktopCalls()
+    {
+        static string Calls(Suggestion item)
+        {
+            var desktop = DispatchProxy.Create<IDesktop, RecordingDesktop>();
+            item.Spec.Run(desktop, item);
+            return string.Join("; ", ((RecordingDesktop)(object)desktop).Calls);
+        }
+        Check(Calls(Search.Find("volume 35").Single()) == "SetVolume(35)", "volume sets the requested level");
+        Check(Calls(Search.Find("mute sound").First()) == "SetMute(True)", "mute mutes");
+        Check(Calls(Search.Find("unmute sound").First()) == "SetMute(False)", "unmute unmutes");
+        Check(Calls(Search.Find("2 + 2 * 5").Single()) == "CopyToClipboard(12)", "result is copied");
+        Check(Calls(ActionCatalog.ForFile("a.pdf", "copy").Single()) == "CopyFile(a.pdf)", "file is copied");
+        foreach (var spec in ActionCatalog.All)
+            Check(Calls(spec.ToSuggestion(spec.SupportsPercent ? 0 : null)).Split("; ") is [{ Length: > 0 }], spec.Id + " makes one desktop call");
     }
 
     static void CheckModel(Palette palette)

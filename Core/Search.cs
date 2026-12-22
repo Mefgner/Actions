@@ -8,6 +8,12 @@ namespace Actions;
 internal sealed record SearchHit(Suggestion Item, double Score);
 internal sealed record ModelPrediction(string Command, int? Percent, double Confidence);
 
+/// <summary>Turns typed text into at most three ranked suggestions and merges model predictions into them.</summary>
+/// <remarks>
+/// Order: web prefix, URL, path, inline tools, blocking words, commands and apps. The first four return at once.
+/// An empty result is a valid answer for negation, "close" and numbers out of range. Do not add a guess.
+/// Words and grammar of other languages belong in the search section of locales/*.json. RebuildRules merges every pack.
+/// </remarks>
 internal static class Search
 {
     const double LexicalCutoff = 0.58;
@@ -43,13 +49,14 @@ internal static class Search
 
     static Search()
     {
+        Localization.OverlaysChanged += RebuildRules;
         RebuildRules();
     }
 
     /// <summary>
     /// Rebuilds search rules from the English core plus every loaded language overlay in locales/*.json.
     /// </summary>
-    public static void RebuildRules()
+    static void RebuildRules()
     {
         var verbs = new List<string>(CoreLeadingVerbs);
         var blocking = new List<string>(CoreBlockingWords);
@@ -106,17 +113,17 @@ internal static class Search
 
         allAliases = ActionCatalog.All.ToDictionary(
             spec => spec.Id,
-            spec => Localization.GetAllAliases(spec).Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
+            spec => spec.AllAliases().Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
         aliasVocab = allAliases.ToDictionary(kv => kv.Key, kv => BuildVocab(kv.Value));
 
         increaseAliases = ActionCatalog.All.ToDictionary(
             spec => spec.Id,
-            spec => Localization.GetIncreaseAliases(spec).Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
+            spec => spec.AllIncreaseAliases().Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
         increaseVocab = increaseAliases.ToDictionary(kv => kv.Key, kv => BuildVocab(kv.Value));
 
         decreaseAliases = ActionCatalog.All.ToDictionary(
             spec => spec.Id,
-            spec => Localization.GetDecreaseAliases(spec).Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
+            spec => spec.AllDecreaseAliases().Select(Normalize).Distinct(StringComparer.Ordinal).ToArray());
         decreaseVocab = decreaseAliases.ToDictionary(kv => kv.Key, kv => BuildVocab(kv.Value));
     }
 

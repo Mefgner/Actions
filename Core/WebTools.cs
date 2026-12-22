@@ -10,13 +10,9 @@ internal sealed record SearchEngineSpec(string Id, string Name, string UrlTempla
     public string BuildUrl(string query) => string.Format(UrlTemplate, Uri.EscapeDataString(query));
 }
 
-/// <summary>
-/// Configurable web search engines, direct URL detection, and local filesystem path detection.
-/// </summary>
+/// <summary>Recognizes URLs, local paths and web search prefixes, and builds search engine links.</summary>
 internal static class WebTools
 {
-    public const string DefaultEngineId = "google";
-
     public static readonly SearchEngineSpec[] Engines =
     [
         new("google", "Google", "https://www.google.com/search?q={0}", ["g", "google"]),
@@ -39,7 +35,7 @@ internal static class WebTools
         @"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|app|gg|me|co|ru|ua|uk|de|fr|pl|eu|gov|edu|tv|info|xyz|tech|cloud)(?::\d{1,5})?(?:/\S*)?$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    public static SearchEngineSpec ActiveEngine => FindEngine(Localization.LoadSearchEngine());
+    public static SearchEngineSpec ActiveEngine => FindEngine(UserSettings.LoadSearchEngine());
 
     public static SearchEngineSpec FindEngine(string? id) =>
         Engines.FirstOrDefault(e => e.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? Engines[0];

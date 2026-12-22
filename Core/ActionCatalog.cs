@@ -43,7 +43,7 @@ internal sealed record ActionSpec(
     string DefaultVerb,
     string Icon,
     string[] Aliases,
-    Action<Suggestion> Run,
+    Action<IDesktop, Suggestion> Run,
     string? ModelCommand = null,
     string? ModelIncreaseCommand = null,
     string? ModelDecreaseCommand = null,
@@ -57,6 +57,10 @@ internal sealed record ActionSpec(
     bool ShowOnHome = false,
     string Effect = "")
 {
+    public string[] AllAliases() => Localization.CollectAliases(Id.ToString(), Aliases, loc => loc.Aliases);
+    public string[] AllIncreaseAliases() => Localization.CollectAliases(Id.ToString(), IncreaseAliases, loc => loc.IncreaseAliases);
+    public string[] AllDecreaseAliases() => Localization.CollectAliases(Id.ToString(), DecreaseAliases, loc => loc.DecreaseAliases);
+
     public Suggestion ToSuggestion(
         int? percent = null,
         int? delta = null,
@@ -80,7 +84,7 @@ internal sealed record Suggestion(
 {
     public Command Id => Spec.Id;
     public string Icon => Spec.Icon;
-    public string Effect => Localization.GetActiveActionLocale(Id)?.Effect ?? Spec.Effect;
+    public string Effect => Localization.GetActiveActionLocale(Id.ToString())?.Effect ?? Spec.Effect;
     public bool RestoreFocus => Spec.RestoreFocus;
     public bool SupportsPercent => Spec.SupportsPercent;
     public bool ShowsCopyFeedback => Spec.ShowsCopyFeedback;
@@ -88,14 +92,14 @@ internal sealed record Suggestion(
     public int? DeltaStep => Delta is int d ? Math.Abs(d) : null;
     public int ResolveRelativePercent(int currentVolume) => Math.Clamp(currentVolume + (Delta ?? 0), 0, 100);
 
-    public string Title => TitleOverride ?? Localization.GetActiveActionLocale(Spec.Id)?.Title ?? Spec.Title;
-    public string Kind => KindOverride ?? Localization.GetActiveActionLocale(Spec.Id)?.Kind ?? Spec.Kind;
+    public string Title => TitleOverride ?? Localization.GetActiveActionLocale(Spec.Id.ToString())?.Title ?? Spec.Title;
+    public string Kind => KindOverride ?? Localization.GetActiveActionLocale(Spec.Id.ToString())?.Kind ?? Spec.Kind;
     public string Verb
     {
         get
         {
             if (VerbOverride != null) return VerbOverride;
-            var loc = Localization.GetActiveActionLocale(Spec.Id);
+            var loc = Localization.GetActiveActionLocale(Spec.Id.ToString());
             if (Percent != null && !IsRelativePercent)
                 return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
             return loc?.DefaultVerb ?? Spec.DefaultVerb;
@@ -107,12 +111,18 @@ internal sealed record Suggestion(
         get
         {
             if (VerbOverride != null) return VerbOverride;
-            var loc = Localization.GetActiveActionLocale(Spec.Id);
+            var loc = Localization.GetActiveActionLocale(Spec.Id.ToString());
             return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
         }
     }
 }
 
+/// <summary>Every built-in action: title, aliases, model commands, focus policy and what runs.</summary>
+/// <remarks>
+/// Declare behavior on ActionSpec instead of switching on Command elsewhere.
+/// Order matters: position in All breaks ties in search ranking.
+/// Command names are keys in locales/*.json and history.json. Renaming one drops its translations and usage history.
+/// </remarks>
 internal static class ActionCatalog
 {
     public static readonly ActionSpec[] All =
@@ -125,7 +135,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Folder",
             Aliases: ["downloads", "download", "downloaded files"],
-            Run: _ => WindowsActions.OpenDownloads(),
+            Run: (os, _) => os.OpenDownloads(),
             ModelCommand: "OPEN_DOWNLOADS",
             ShowOnHome: true),
 
@@ -139,7 +149,7 @@ internal static class ActionCatalog
             Aliases: ["volume", "sound", "audio", "speakers", "volume to"],
             IncreaseAliases: ["volume up", "louder", "turn up volume", "turn up sound", "increase volume", "increase audio", "raise volume", "boost volume", "sound up", "more volume", "more sound"],
             DecreaseAliases: ["volume down", "quieter", "softer", "turn down volume", "turn down sound", "decrease volume", "decrease audio", "lower volume", "reduce volume", "sound down", "less volume", "less sound"],
-            Run: item => WindowsActions.SetVolume(item.Percent!.Value),
+            Run: (os, item) => os.SetVolume(item.Percent!.Value),
             ModelCommand: "SET_AUDIO",
             ModelIncreaseCommand: "INCREASE_AUDIO",
             ModelDecreaseCommand: "DECREASE_AUDIO",
@@ -156,7 +166,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Calc",
             Aliases: ["calculator", "calc", "calculate", "math"],
-            Run: _ => WindowsActions.OpenSystemApp("calc.exe"),
+            Run: (os, _) => os.OpenSystemApp("calc.exe"),
             ModelCommand: "OPEN_CALCULATOR",
             ShowOnHome: true),
 
@@ -168,7 +178,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Note",
             Aliases: ["notepad", "notes", "text editor", "editor"],
-            Run: _ => WindowsActions.OpenSystemApp("notepad.exe"),
+            Run: (os, _) => os.OpenSystemApp("notepad.exe"),
             ModelCommand: "OPEN_EDITOR"),
 
         new(
@@ -179,7 +189,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Globe",
             Aliases: ["browser", "web browser", "internet", "open browser"],
-            Run: _ => WindowsActions.OpenDefaultBrowser(),
+            Run: (os, _) => os.OpenDefaultBrowser(),
             ModelCommand: "OPEN_BROWSER"),
 
         new(
@@ -190,7 +200,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Settings",
             Aliases: ["settings", "windows settings", "windows", "preferences"],
-            Run: _ => WindowsActions.OpenShellTarget("ms-settings:"),
+            Run: (os, _) => os.OpenShellTarget("ms-settings:"),
             ModelCommand: "OPEN_SETTINGS"),
 
         new(
@@ -201,7 +211,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Settings",
             Aliases: ["sound settings", "audio settings", "sound", "audio"],
-            Run: _ => WindowsActions.OpenShellTarget("ms-settings:sound")),
+            Run: (os, _) => os.OpenShellTarget("ms-settings:sound")),
 
         new(
             Id: Command.Microphone,
@@ -211,7 +221,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Mic",
             Aliases: ["microphone", "mic", "microphone access", "microphone settings"],
-            Run: _ => WindowsActions.OpenShellTarget("ms-settings:privacy-microphone")),
+            Run: (os, _) => os.OpenShellTarget("ms-settings:privacy-microphone")),
 
         new(
             Id: Command.Mute,
@@ -221,7 +231,7 @@ internal static class ActionCatalog
             DefaultVerb: "Run",
             Icon: "Mute",
             Aliases: ["mute", "mute sound", "mute audio", "turn off sound", "turn off audio", "sound off", "audio off", "no sound", "no audio", "without sound", "silence", "silent", "quiet"],
-            Run: _ => WindowsActions.SetMute(true),
+            Run: (os, _) => os.SetMute(true),
             ModelCommand: "MUTE_AUDIO",
             RestoreFocus: true),
 
@@ -233,7 +243,7 @@ internal static class ActionCatalog
             DefaultVerb: "Run",
             Icon: "Speaker",
             Aliases: ["unmute", "unmute sound", "unmute audio", "turn on sound", "turn on audio", "sound on", "audio on", "restore sound", "restore audio"],
-            Run: _ => WindowsActions.SetMute(false),
+            Run: (os, _) => os.SetMute(false),
             ModelCommand: "UNMUTE_AUDIO",
             RestoreFocus: true),
 
@@ -245,7 +255,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Settings",
             Aliases: ["task manager", "taskmgr", "processes", "cpu usage"],
-            Run: _ => WindowsActions.OpenSystemApp("Taskmgr.exe")),
+            Run: (os, _) => os.OpenSystemApp("Taskmgr.exe")),
 
         new(
             Id: Command.LockScreen,
@@ -255,7 +265,7 @@ internal static class ActionCatalog
             DefaultVerb: "Run",
             Icon: "Lock",
             Aliases: ["lock", "lock pc", "lock screen", "lock computer"],
-            Run: _ => WindowsActions.LockScreen()),
+            Run: (os, _) => os.LockScreen()),
 
         new(
             Id: Command.CleanClipboard,
@@ -265,7 +275,7 @@ internal static class ActionCatalog
             DefaultVerb: "Run",
             Icon: "Note",
             Aliases: ["clean clipboard", "plain text", "strip formatting", "clear formatting"],
-            Run: _ => WindowsActions.CleanClipboard(),
+            Run: (os, _) => os.CleanClipboard(),
             RestoreFocus: true,
             ShowsCopyFeedback: true),
 
@@ -277,7 +287,7 @@ internal static class ActionCatalog
             DefaultVerb: "Run",
             Icon: "Settings",
             Aliases: ["dark mode", "light mode", "toggle theme", "switch theme"],
-            Run: _ => WindowsActions.ToggleWindowsTheme(),
+            Run: (os, _) => os.ToggleWindowsTheme(),
             RestoreFocus: true),
 
         new(
@@ -288,7 +298,7 @@ internal static class ActionCatalog
             DefaultVerb: "Open",
             Icon: "Settings",
             Aliases: ["actions settings", "actions preferences", "configure actions"],
-            Run: _ => WindowsActions.OnOpenSettings?.Invoke())
+            Run: (os, _) => os.OpenAppSettings())
     ];
 
     // Dynamic specs (not indexed by static aliases; created on the fly by Search / Palette).
@@ -300,7 +310,7 @@ internal static class ActionCatalog
         DefaultVerb: "Copy",
         Icon: "Calc",
         Aliases: [],
-        Run: item => WindowsActions.CopyToClipboard(item.Payload ?? ""),
+        Run: (os, item) => os.CopyToClipboard(item.Payload ?? ""),
         RestoreFocus: true,
         ShowsCopyFeedback: true);
 
@@ -312,7 +322,7 @@ internal static class ActionCatalog
         DefaultVerb: "Open",
         Icon: "Globe",
         Aliases: [],
-        Run: item => WindowsActions.OpenShellTarget(item.Payload!));
+        Run: (os, item) => os.OpenShellTarget(item.Payload!));
 
     public static readonly ActionSpec OpenPathSpec = new(
         Id: Command.OpenPath,
@@ -322,7 +332,7 @@ internal static class ActionCatalog
         DefaultVerb: "Open",
         Icon: "Folder",
         Aliases: [],
-        Run: item => WindowsActions.OpenShellTarget(item.Payload!));
+        Run: (os, item) => os.OpenShellTarget(item.Payload!));
 
     public static readonly ActionSpec WebSearchSpec = new(
         Id: Command.WebSearch,
@@ -332,7 +342,7 @@ internal static class ActionCatalog
         DefaultVerb: "Search",
         Icon: "Search",
         Aliases: [],
-        Run: item => WindowsActions.OpenShellTarget(item.Payload!));
+        Run: (os, item) => os.OpenShellTarget(item.Payload!));
 
     public static readonly ActionSpec LaunchAppSpec = new(
         Id: Command.LaunchApp,
@@ -342,7 +352,7 @@ internal static class ActionCatalog
         DefaultVerb: "Open",
         Icon: "AppTile",
         Aliases: [],
-        Run: item => WindowsActions.OpenShellTarget(item.Payload!));
+        Run: (os, item) => os.OpenShellTarget(item.Payload!));
 
     public static Suggestion[] Home => All.Where(x => x.ShowOnHome).Take(3).Select(x => x.ToSuggestion()).ToArray();
 
@@ -350,11 +360,11 @@ internal static class ActionCatalog
     static readonly ActionSpec[] FileCommands =
     [
         new(Command.CopyFile, "Copy file", "Clipboard", "Copy", "Copy", ["clipboard"],
-            item => WindowsActions.CopyFile(item.Payload!), RestoreFocus: true, ShowsCopyFeedback: true, Effect: "Paste this file into another window after copying."),
+            (os, item) => os.CopyFile(item.Payload!), RestoreFocus: true, ShowsCopyFeedback: true, Effect: "Paste this file into another window after copying."),
         new(Command.RevealFile, "Show in folder", "Explorer", "Show", "Folder", ["reveal", "explorer", "location"],
-            item => WindowsActions.RevealFile(item.Payload!), Effect: "Select the file in File Explorer."),
+            (os, item) => os.RevealFile(item.Payload!), Effect: "Select the file in File Explorer."),
         new(Command.OpenFile, "Open file", "File", "Open", "Open", ["launch"],
-            item => WindowsActions.OpenShellTarget(item.Payload!), Effect: "Open the file with its default app.")
+            (os, item) => os.OpenShellTarget(item.Payload!), Effect: "Open the file with its default app.")
     ];
 
     public static Suggestion[] ForFile(string path, string query)
@@ -362,7 +372,7 @@ internal static class ActionCatalog
         var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return FileCommands.Where(spec =>
         {
-            var loc = Localization.GetActiveActionLocale(spec.Id);
+            var loc = Localization.GetActiveActionLocale(spec.Id.ToString());
             var text = string.Join(' ', new[] { spec.Title, spec.Kind, loc?.Title, loc?.Kind, loc?.DefaultVerb }
                 .Concat(spec.Aliases).Concat(loc?.Aliases ?? []));
             return terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));

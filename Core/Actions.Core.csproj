@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plain .NET: no WPF, no Windows APIs and no reference to the app. The compiler enforces the direction. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Actions</RootNamespace>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Actions" />
+  </ItemGroup>
+</Project>

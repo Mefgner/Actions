@@ -7,10 +7,7 @@ using Microsoft.Win32;
 
 namespace Actions;
 
-/// <summary>
-/// Manages per-user Windows Startup (HKCU\...\Run), Start Menu shortcut, and Uninstall registration.
-/// Requires no administrator privileges.
-/// </summary>
+/// <summary>Registers startup at sign-in, the Start Menu shortcut and uninstall for the current user.</summary>
 internal static class StartupManager
 {
     const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";

@@ -9,6 +9,7 @@ internal sealed record ShortcutPreset(string Id, uint Modifiers, uint Key, strin
     public string FormatLabel(UiStrings ui) => IsDoubleAltOnly ? ui.DoubleAltOnly : $"{Prefix} + {ui.SpaceKey}";
 }
 
+/// <summary>Hotkey presets and the order to try when one is taken.</summary>
 internal static class ShortcutPresets
 {
     const uint ModAlt = 0x0001;
@@ -16,7 +17,6 @@ internal static class ShortcutPresets
     const uint ModNoRepeat = 0x4000;
     const uint VkSpace = 0x20;
 
-    public const string DefaultId = "alt+space";
     public const string DoubleAltId = "double-alt";
 
     public static readonly ShortcutPreset[] All =

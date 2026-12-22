@@ -43,6 +43,7 @@ New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Write-Host '[2/4] Staging app files and language overlays...'
 Copy-Item (Join-Path $appOut 'Actions.exe') $stage
 Copy-Item (Join-Path $appOut 'Actions.dll') $stage
+Copy-Item (Join-Path $appOut 'Actions.Core.dll') $stage
 Copy-Item (Join-Path $appOut 'Actions.deps.json') $stage
 Copy-Item (Join-Path $appOut 'Actions.runtimeconfig.json') $stage
 Copy-Item (Join-Path $root 'locales') (Join-Path $stage 'locales') -Recurse -Force

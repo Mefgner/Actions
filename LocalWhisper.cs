@@ -16,10 +16,10 @@ namespace Actions;
 internal sealed record WhisperModelInfo(string Id, string Label, string Path);
 internal sealed record WhisperResult(string? Text, string? RawJson, long ElapsedMs, string? Error = null);
 
-/// <summary>
-/// Manages local CPU whisper-server.exe (multilingual, auto language detect) with 3-min idle unload (0 MB idle RAM).
-/// Gracefully stays inactive when voice input is not installed.
-/// </summary>
+/// <summary>Runs the optional whisper.cpp server for speech recognition and unloads it when idle.</summary>
+/// <remarks>
+/// Stays inactive without an error when voice input is not installed.
+/// </remarks>
 internal sealed class LocalWhisper : IDisposable
 {
     static readonly Regex NonSpeechTags = new(
@@ -77,7 +77,7 @@ internal sealed class LocalWhisper : IDisposable
         }
         AvailableModels = found;
 
-        var preferred = Localization.LoadVoiceModel();
+        var preferred = UserSettings.LoadVoiceModel();
         activeModel = found.FirstOrDefault(m => m.Id.Equals(preferred, StringComparison.OrdinalIgnoreCase))
             ?? found.FirstOrDefault(m => m.Id == "base")
             ?? found.FirstOrDefault();
@@ -88,7 +88,7 @@ internal sealed class LocalWhisper : IDisposable
         var chosen = AvailableModels.FirstOrDefault(m => m.Id.Equals(modelId, StringComparison.OrdinalIgnoreCase));
         if (chosen == null || chosen.Path == activeModel?.Path) return;
         activeModel = chosen;
-        Localization.SaveVoiceModel(chosen.Id);
+        UserSettings.SaveVoiceModel(chosen.Id);
         _ = Task.Run(() =>
         {
             gate.Wait();
@@ -260,7 +260,7 @@ internal sealed class LocalWhisper : IDisposable
             return installed;
 
         // Dev mode: .voice/ next to Actions.csproj.
-        var root = Localization.ProjectRoot();
+        var root = AppPaths.ProjectRoot();
         if (root != null)
         {
             foreach (var name in new[] { ".voice", "voice" })

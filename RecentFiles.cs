@@ -52,6 +52,7 @@ internal sealed record FileTile(string FilePath, ImageSource? Thumbnail = null, 
 
 internal sealed record FileShelf(FileTile[] Entries, bool Downloads);
 
+/// <summary>Finds recent documents or the latest downloads and loads their thumbnails in the background.</summary>
 internal static class RecentFiles
 {
     // Only offer ordinary documents and media. Never shell-launch a recent shortcut itself.

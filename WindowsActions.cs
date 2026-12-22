@@ -7,21 +7,26 @@ using Microsoft.Win32;
 
 namespace Actions;
 
-internal static class WindowsActions
+/// <summary>Implements IDesktop: shell, audio, clipboard, theme and lock through Windows APIs.</summary>
+internal sealed class WindowsActions : IDesktop
 {
+    static readonly WindowsActions Desktop = new();
+
     public static Action? OnOpenSettings { get; set; }
 
-    public static void Execute(Suggestion item) => item.Spec.Run(item);
+    public static void Execute(Suggestion item) => item.Spec.Run(Desktop, item);
 
-    public static void OpenDownloads() => OpenShellTarget(DownloadsPath());
+    public void OpenAppSettings() => OnOpenSettings?.Invoke();
 
-    public static void OpenSystemApp(string exeName) =>
+    public void OpenDownloads() => OpenShellTarget(DownloadsPath());
+
+    public void OpenSystemApp(string exeName) =>
         OpenShellTarget(Path.Combine(Environment.SystemDirectory, exeName));
 
-    public static void OpenShellTarget(string target) =>
+    public void OpenShellTarget(string target) =>
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
 
-    public static void OpenDefaultBrowser()
+    public void OpenDefaultBrowser()
     {
         try
         {
@@ -60,30 +65,30 @@ internal static class WindowsActions
         return space > 0 ? trimmed[..space] : trimmed;
     }
 
-    public static void CopyToClipboard(string text)
+    public void CopyToClipboard(string text)
     {
         if (!string.IsNullOrEmpty(text))
             Clipboard.SetText(text);
     }
 
-    public static void CopyFile(string path) =>
+    public void CopyFile(string path) =>
         Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { path });
 
-    public static void RevealFile(string path)
+    public void RevealFile(string path)
     {
         var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
         Process.Start(new ProcessStartInfo(explorer, $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
     }
 
-    public static void CleanClipboard()
+    public void CleanClipboard()
     {
         if (Clipboard.ContainsText())
             Clipboard.SetText(Clipboard.GetText());
     }
 
-    public static void LockScreen() => LockWorkStation();
+    public void LockScreen() => LockWorkStation();
 
-    public static void ToggleWindowsTheme()
+    public void ToggleWindowsTheme()
     {
         using var key = Registry.CurrentUser.OpenSubKey(
             @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", writable: true);
@@ -96,13 +101,13 @@ internal static class WindowsActions
         Application.Current?.Dispatcher.BeginInvoke(() => ThemeManager.Apply());
     }
 
-    public static void SetVolume(int percent) => WithEndpoint(endpoint =>
+    public void SetVolume(int percent) => WithEndpoint(endpoint =>
     {
         endpoint.SetMasterVolumeLevelScalar(Math.Clamp(percent, 0, 100) / 100f, Guid.Empty);
         return 0;
     });
 
-    public static void SetMute(bool mute) => WithEndpoint(endpoint =>
+    public void SetMute(bool mute) => WithEndpoint(endpoint =>
     {
         endpoint.SetMute(mute, Guid.Empty);
         return 0;

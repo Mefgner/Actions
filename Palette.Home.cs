@@ -12,6 +12,10 @@ using System.Windows.Media.Animation;
 
 namespace Actions;
 
+/// <summary>The palette's file shelf, selection bar and pinned and recent commands.</summary>
+/// <remarks>
+/// A selected file limits suggestions to file actions. Its path is never sent to the model.
+/// </remarks>
 public partial class Palette
 {
     const double TileStep = 208;
@@ -35,7 +39,7 @@ public partial class Palette
 
     internal async Task LoadFilesAsync()
     {
-        if (!Localization.ShowFiles)
+        if (!UserSettings.ShowFiles)
         {
             SetShelf(new([], false));
             shelfLoaded = 0;

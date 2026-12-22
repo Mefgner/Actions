@@ -4,6 +4,7 @@ using System.Windows.Media;
 namespace Actions;
 
 // Neutral line icons share one stroke and theme brush in the row template.
+/// <summary>Command glyphs as vector geometry on a 24-unit grid.</summary>
 internal static class GraphiteIcons
 {
     static readonly Dictionary<string, Geometry> glyphs = new()

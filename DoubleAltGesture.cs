@@ -1,6 +1,6 @@
 namespace Actions;
 
-/// <summary>Recognizes two released left-Alt taps with no intervening keyboard input.</summary>
+/// <summary>Recognizes two released left Alt taps with no keyboard input between them.</summary>
 internal sealed class DoubleAltGesture
 {
     const int WindowMs = 450;

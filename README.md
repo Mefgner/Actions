@@ -1,6 +1,6 @@
 # Actions for Windows
 
-[UX — palette behavior](UX.md) · [UI — style & next steps](UI.md) · [Architecture](Architecture.md) · [ML & Speech](ML.md) · [Project log](Project_Log/README.md) · [Feature Guideline](ADDING_FEATURES.md)
+[UX — palette behavior](UX.md) · [UI — style & next steps](UI.md) · [Architecture](Architecture.md) · [Module map](MODULES.md) · [ML & Speech](ML.md) · [Project log](Project_Log/README.md) · [Feature Guideline](ADDING_FEATURES.md)
 
 First prototype of a command palette for Windows built with WPF (.NET 10 SDK for Windows).
 

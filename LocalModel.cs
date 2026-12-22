@@ -8,10 +8,7 @@ using System.Threading.Tasks;
 
 namespace Actions;
 
-/// <summary>
-/// Manages the local CPU MiniLM Python worker.
-/// Keeps one warm session during active use and unloads it after idleTimeout (0 MiB idle RAM).
-/// </summary>
+/// <summary>Runs the Python intent worker over stdio JSON and unloads it when idle.</summary>
 internal sealed class LocalModel : IDisposable
 {
     readonly SemaphoreSlim gate = new(1);

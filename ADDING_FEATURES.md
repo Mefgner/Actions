@@ -6,38 +6,22 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 
 ---
 
-## 1. File Map
+## 1. Where to edit
 
-| File | Responsibility | Edit when... |
-|---|---|---|
-| `ActionCatalog.cs` | **Single declarative action registry (English only)** | Almost always — adding/changing any action |
-| `locales/<lang>.json` | Language overlays (UI strings, aliases, grammar, keyboard layout, ML `scriptChars`) | Translating a new action or adding a language |
-| `Localization.cs` | Loads `locales/*.json`, switches UI language, persists `.settings.json` | Almost never |
-| `WindowsActions.cs` | OS execution primitives (Shell, `.exe`, Core Audio) | Only when a new Windows API/COM helper is needed |
-| `GraphiteIcons.cs` | Palette command glyphs | Only when no existing icon fits |
-| `Palette.Home.cs`, `RecentFiles.cs` | Home selection, pins, recent files and thumbnails | When changing the home screen |
-| `Search.cs` | Fuzzy search, overlay layout recovery, blocking guards, ML fusion | Only when changing search ranking or new argument types |
-| `InlineTools.cs` | Zero-dependency math formula parser & unit/hex/color/UUID converters | When adding inline calculators or converters |
-| `WebTools.cs` | Search engine presets, URL & local path detection | When adding search engines or URL rules |
-| `AppIndex.cs` | Lightweight Start Menu `.lnk` app launcher index | Rarely |
-| `SettingsWindow.xaml(.cs)` | Compact settings dialog (shortcut, language, search engine, startup, mic/voice) | When adding user-facing settings |
-| `Palette.xaml` | Window layout (English defaults), typography, shadow, slider | Only for visual/layout changes |
-| `Palette.xaml.cs` | Keyboard handling, focus restore, debounce, parameter editor | Only for new interaction mechanics |
-| `LocalModel.cs` | Python worker lifecycle, warm-up, 3-min idle unload | Rarely — protocol or timeout changes |
-| `VoiceCapture.cs` + `LocalWhisper.cs` + `VoiceDiagnostics.cs` | Optional offline Whisper voice input (WinMM capture + `whisper-server.exe` + `--check-voice`) | Only when changing voice UX or ASR runtime |
-| `UsageHistory.cs` | Frecency top-3 home ranking & `↑` query recall (`history.json`) | Rarely |
-| `ThemeManager.cs` | `System (Auto)` / `Light` / `Dark` dynamic WPF brush palette | When adding themed UI colors |
-| `ShortcutPresets.cs` | Global hotkey presets (`Alt+Space`, `Ctrl+Space`, `Ctrl+Alt+Space`) & fallback order | Rarely |
-| `DoubleAltGesture.cs` | Left Alt tap timing and cancellation, independent of the selected chord | Gesture changes and tests in `Checks.cs` |
-| `StartupManager.cs` | Per-user Windows Startup (`HKCU\...\Run`) and self-uninstall helpers | Rarely |
-| [Project log](Project_Log/README.md) | Decisions, exclusions and development milestones by topic | Immediately on confirmation or verified delivery |
-| `Installer/` + `build-installer.ps1` | Native WPF `ActionsSetup` installer packaging into `dist\ActionsSetup\` | Only when changing install payload or setup UI |
-| `suggest.py` | Lightweight CPU MiniLM worker (reads `locales/*.json` automatically) | Enabling a newly supported trained ML command |
-| `pack_model.py` | Auto-packs compact ONNX + `vocab.tsv` into `.model/` | Rarely |
-| `Checks.cs` | Automated checks (`--check`, `--check-model`, `--check-window`) | **Always** — add tests for every new feature |
-| `ScenarioChecks.cs` + `tests/scenarios.json` | Headless end-to-end scenario suite (`--check-scenarios`) | When adding/changing actions, aliases, ranking, or ML flows |
+Look up a module in the generated [module map](MODULES.md), then read the `<remarks>` above its main type. [Architecture](Architecture.md) explains what belongs in `Core/` and what stays in the app.
 
-**Do NOT edit** during routine feature tasks: `App.xaml`, `app.manifest`, `Localization.cs`, or `models/full_attention_741.npz`.
+| Task | Edit |
+|---|---|
+| Add or change an action | `Core/ActionCatalog.cs`, `locales/*.json` |
+| Call a new Windows API from an action | `Core/IDesktop.cs`, `WindowsActions.cs` |
+| Add a UI string | `UiStrings` in `Core/Localization.cs`, `locales/*.json` |
+| Change matching, ranking or number arguments | `Core/Search.cs` |
+| Add a calculator format or converter | `Core/InlineTools.cs` |
+| Add a user preference | `Core/UserSettings.cs`, `SettingsWindow.xaml(.cs)` |
+| Enable a trained model command | `Core/ActionCatalog.cs`, `suggest.py` |
+| Test any feature | `Checks.cs`, and `tests/scenarios.json` for search and model changes |
+
+**Do NOT edit** during routine feature tasks: `App.xaml`, `app.manifest`, or `models/full_attention_741.npz`.
 
 ---
 
@@ -53,7 +37,7 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 6. **Never attach `Effect` to a container holding text.** In `Palette.xaml`, `DropShadowEffect` must stay on an empty sibling `<Border>` behind `Surface` (`RenderOptions.ClearTypeHint="Enabled"`).
 7. **Never block the UI thread.** Any slow work (ML, disk, network) must run asynchronously with `CancellationToken`.
 8. **No unrequested dependencies.** Do not add NuGet packages or heavy Python libraries without explicit approval.
-9. **Single source of truth.** Never duplicate `switch (item.Id)` blocks across `Palette.xaml.cs`, `Search.cs`, and `WindowsActions.cs` — declare behavior on `ActionSpec` in `ActionCatalog.cs`. For adjustable settings like Volume/Brightness, keep **one** command with `IncreaseAliases`/`DecreaseAliases` and `ModelIncreaseCommand`/`ModelDecreaseCommand` instead of separate Up/Down commands.
+9. **Single source of truth.** Never duplicate `switch (item.Id)` blocks across `Palette.xaml.cs`, `Search.cs`, and `WindowsActions.cs` — declare behavior on `ActionSpec` in `Core/ActionCatalog.cs`. For adjustable settings like Volume/Brightness, keep **one** command with `IncreaseAliases`/`DecreaseAliases` and `ModelIncreaseCommand`/`ModelDecreaseCommand` instead of separate Up/Down commands.
 10. **Theme-safe UI.** Use `{DynamicResource ...}` brushes from `ThemeManager.cs` instead of hardcoded Light-only colors in `Palette.xaml` and `SettingsWindow.xaml`.
 11. **Documentation.** Follow the [project log and document ownership rules](AGENTS.md#3-project-log). Record confirmed decisions during discussion. Update the relevant specifications when behavior changes.
 
@@ -63,7 +47,7 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 
 Example: add **Task Manager** (`Taskmgr.exe`).
 
-### Step 1. Add enum value in `ActionCatalog.cs`
+### Step 1. Add enum value in `Core/ActionCatalog.cs`
 ```csharp
 internal enum Command
 {
@@ -82,14 +66,14 @@ internal enum Command
             DefaultVerb: "Open",
             Icon: "Settings",
             Aliases: ["task manager", "taskmgr", "processes"],
-            Run: _ => WindowsActions.OpenSystemApp("Taskmgr.exe")),
+            Run: (os, _) => os.OpenSystemApp("Taskmgr.exe")),
 ```
 
-Available helpers in `WindowsActions`:
-- `WindowsActions.OpenSystemApp("calc.exe")` — launches from `System32`
-- `WindowsActions.OpenShellTarget("ms-settings:display")` — URI, folder, or shell target
-- `WindowsActions.OpenDownloads()` — system Downloads folder
-- `WindowsActions.SetVolume(int)` / `WindowsActions.SetMute(bool)` — Core Audio
+`os` is [IDesktop](Core/IDesktop.cs). Its calls include:
+- `os.OpenSystemApp("calc.exe")` — launches from `System32`
+- `os.OpenShellTarget("ms-settings:display")` — URI, folder, or shell target
+- `os.OpenDownloads()` — system Downloads folder
+- `os.SetVolume(int)` / `os.SetMute(bool)` — Core Audio
 
 Example icon keys in `GraphiteIcons.cs` include
 `Folder`, `Speaker`, `Mute`, `Calc`, `Note`, `Settings`, `Mic`.
@@ -118,12 +102,12 @@ Check(Search.Find("task manager").First().Id == Command.TaskManager, "en task ma
 
 ## 4. Recipe B: Add a 0–100% Parameterized Action
 
-1. Set these fields on `ActionSpec` in `ActionCatalog.cs`:
+1. Set these fields on `ActionSpec` in `Core/ActionCatalog.cs`:
    - `SupportsPercent: true`
    - `DefaultVerb: "Adjust"`
    - `ParameterVerb: "Apply"`
    - `RestoreFocus: true`
-   - `Run: item => ...` (use `item.Percent!.Value`).
+   - `Run: (os, item) => ...` (use `item.Percent!.Value`).
 2. If the action needs to read its current value (like `ReadVolume`), add an optional `Func<int>? ReadPercent` property on `ActionSpec` instead of hardcoding `if (item.Id == ...)` in `Palette.xaml.cs`.
 3. Add checks in `Checks.cs` for valid values (`35`), boundaries (`0`, `100`), and invalid values (`101`, `-1`).
 
@@ -144,7 +128,7 @@ Trained labels in `full_attention_741.npz`:
 - Actions: `OPEN`, `CLOSE`, `MINIMIZE`, `MUTE`, `UNMUTE`, `INCREASE`, `DECREASE`, `SET`
 
 If the desired `ACTION_OBJECT` pair already exists in the trained model (e.g., `OPEN_BROWSER` or `SET_BRIGHTNESS`):
-1. Set `ModelCommand: "OPEN_BROWSER"` on its `ActionSpec` in `ActionCatalog.cs`.
+1. Set `ModelCommand: "OPEN_BROWSER"` on its `ActionSpec` in `Core/ActionCatalog.cs`.
 2. Add `"OPEN_BROWSER"` to `SUPPORTED` in `suggest.py`.
 3. Add positive and negative/rejection tests in `Checks.CheckModel`.
 
@@ -170,6 +154,7 @@ To add e.g. Ukrainian (`uk`), German (`de`), or Polish (`pl`):
 Run from the repository root in PowerShell:
 
 ```powershell
+python tools/structure.py
 dotnet build -c Release
 .\bin\Release\net10.0-windows\Actions.exe --check .check | Out-Null
 Get-Content .\.check\check.txt
@@ -187,6 +172,7 @@ Get-Content .\.check\window.txt
 ```
 
 A task is complete only when:
+- `python tools/structure.py` prints `OK`. It also refreshes [MODULES.md](MODULES.md).
 - `dotnet build -c Release` succeeds with `0 Warning(s)` and `0 Error(s)`.
 - `check.txt` reports `OK - ... MiniLM CPU integration OK.`
 - `scenarios.txt` reports no `FAIL` or `PARTIAL`.
@@ -200,5 +186,7 @@ Copy and fill in `<task>`:
 
 > Read `AGENTS.md` and `ADDING_FEATURES.md` in the Actions repository and follow its rules and recipes strictly.
 > Task: `<one sentence describing what to add>`.
+> Stay within: `<files or modules>`. If the task needs more, say why before editing them.
+> Done when: `<an observable result, agreed before the change>`.
 > Keep code and docs English-first (non-English only in `locales/*.json`), **but reply to me in the same language I am writing in**. Do not add dependencies.
-> Finish by running `dotnet build -c Release`, `--check`, `--check-model` and `--check-scenarios`, and show the contents of `check.txt` and `scenarios.txt`.
+> Finish by running `python tools/structure.py`, `dotnet build -c Release`, `--check`, `--check-model` and `--check-scenarios`, and show the contents of `check.txt` and `scenarios.txt`.

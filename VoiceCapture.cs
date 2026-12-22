@@ -45,10 +45,7 @@ internal sealed class CaptureControl(bool manual)
     }
 }
 
-/// <summary>
-/// Captures 16 kHz 16-bit mono PCM audio via native Windows WinMM (zero external dependencies)
-/// with adaptive low-floor VAD, generous pre-roll, and automatic peak normalization for Whisper.
-/// </summary>
+/// <summary>Records 16 kHz speech from the microphone, finds where it ends and normalizes the level.</summary>
 internal static class VoiceCapture
 {
     const int SampleRate = 16000;
@@ -268,7 +265,7 @@ internal static class VoiceCapture
         var callbackPin = GCHandle.Alloc(callback);
         try
         {
-            int deviceId = Localization.LoadMicDeviceIndex();
+            int deviceId = UserSettings.LoadMicDeviceIndex();
             uint openRes = waveInOpen(out hWaveIn, deviceId, ref format, callback, 0, CallbackFunction);
             if (openRes != 0 && deviceId != -1)
                 openRes = waveInOpen(out hWaveIn, -1, ref format, callback, 0, CallbackFunction);

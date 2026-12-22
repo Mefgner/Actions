@@ -10,6 +10,7 @@ using Forms = System.Windows.Forms;
 
 namespace Actions;
 
+/// <summary>Starts the single instance and wires the palette, hotkeys, tray, model and voice together.</summary>
 public partial class App : Application
 {
     const int Shortcut = 512;
@@ -90,7 +91,7 @@ public partial class App : Application
 
         model = new LocalModel();
         whisper = new LocalWhisper();
-        AppIndex.RefreshAsync();
+        StartMenu.RefreshAsync();
         WindowsActions.OnOpenSettings = () => Dispatcher.BeginInvoke(ShowSettings);
         palette = new Palette
         {
@@ -98,7 +99,7 @@ public partial class App : Application
             OnPresent = model.WarmUp,
             Transcribe = whisper.TranscribeAsync,
             WarmUpVoice = whisper.WarmUp,
-            IsAutoListenEnabled = Localization.LoadAutoListen,
+            IsAutoListenEnabled = UserSettings.LoadAutoListen,
             VoiceAvailable = whisper.IsAvailable
         };
         MainWindow = palette;
@@ -173,11 +174,11 @@ public partial class App : Application
 
     void RegisterInitialShortcut()
     {
-        var preferred = ShortcutPresets.Find(Localization.LoadSavedShortcut());
+        var preferred = ShortcutPresets.Find(UserSettings.LoadSavedShortcut());
         if (preferred.IsDoubleAltOnly && TryShortcut(preferred)) return;
         foreach (var preset in ShortcutPresets.FallbackOrder(preferred))
             if (TryShortcut(preset)) break;
-        if (Localization.LoadDoubleAltEnabled()) ConfigureDoubleAlt(true);
+        if (UserSettings.LoadDoubleAltEnabled()) ConfigureDoubleAlt(true);
     }
 
     bool ConfigureDoubleAlt(bool enabled)
@@ -229,8 +230,8 @@ public partial class App : Application
         bool success = TryShortcut(next);
         if (success)
         {
-            Localization.SaveShortcut(next.Id);
-            Localization.SaveDoubleAltEnabled(doubleAltEnabled);
+            UserSettings.SaveShortcut(next.Id);
+            UserSettings.SaveDoubleAltEnabled(doubleAltEnabled);
         }
         palette?.ApplyLanguage(registered, activeShortcut);
         settingsWindow?.DisplayShortcut(activeShortcut, doubleAltEnabled);
@@ -270,12 +271,12 @@ public partial class App : Application
         {
             var autoListenItem = new Forms.ToolStripMenuItem(ui.TrayAutoListen)
             {
-                Checked = Localization.LoadAutoListen()
+                Checked = UserSettings.LoadAutoListen()
             };
             autoListenItem.Click += (_, _) =>
             {
-                bool next = !Localization.LoadAutoListen();
-                Localization.SaveAutoListen(next);
+                bool next = !UserSettings.LoadAutoListen();
+                UserSettings.SaveAutoListen(next);
                 autoListenItem.Checked = next;
             };
             menu.Items.Add(autoListenItem);
@@ -361,7 +362,7 @@ public partial class App : Application
     bool SetDoubleAltEnabled(bool enabled)
     {
         if (activeShortcut.IsDoubleAltOnly || !ConfigureDoubleAlt(enabled)) return doubleAltEnabled;
-        Localization.SaveDoubleAltEnabled(enabled);
+        UserSettings.SaveDoubleAltEnabled(enabled);
         settingsWindow?.DisplayShortcut(activeShortcut, enabled);
         RebuildTray();
         return enabled;

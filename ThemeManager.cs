@@ -5,9 +5,7 @@ using Microsoft.Win32;
 
 namespace Actions;
 
-/// <summary>
-/// Manages System (Auto) / Light / Dark visual theme via WPF Application resources.
-/// </summary>
+/// <summary>Applies light, dark or system colors to the WPF resources.</summary>
 internal static class ThemeManager
 {
     public const string DefaultMode = "system";
@@ -25,7 +23,7 @@ internal static class ThemeManager
 
     public static bool ResolveDark(string? mode = null)
     {
-        var m = (mode ?? Localization.LoadTheme()).Trim().ToLowerInvariant();
+        var m = (mode ?? UserSettings.LoadTheme() ?? DefaultMode).Trim().ToLowerInvariant();
         return m switch
         {
             "dark" => true,

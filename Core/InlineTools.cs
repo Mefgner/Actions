@@ -7,10 +7,10 @@ namespace Actions;
 
 internal sealed record InlineResult(string DisplayValue, string CopyValue, string Label);
 
-/// <summary>
-/// Zero-dependency, sub-millisecond math expression evaluator and everyday unit/dev converters.
-/// Only triggers on explicit formulas/conversions so regular commands are never hijacked.
-/// </summary>
+/// <summary>Evaluates formulas, percentages, unit conversions, hex, colors and UUIDs typed into the palette.</summary>
+/// <remarks>
+/// Runs before command search, so a pattern that is too broad hijacks ordinary commands and app names.
+/// </remarks>
 internal static class InlineTools
 {
     static readonly Regex HasMathSignal = new(

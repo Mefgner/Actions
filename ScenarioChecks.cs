@@ -24,6 +24,10 @@ internal sealed record ScenarioCase(
     string? ExpectTitle = null,
     bool RequireMl = false);
 
+/// <summary>Runs tests/scenarios.json through search and the model without a window.</summary>
+/// <remarks>
+/// Repeats the search stages of Palette.Refresh. Change both together.
+/// </remarks>
 internal static class ScenarioChecks
 {
     static readonly JsonSerializerOptions JsonOptions = new()
@@ -35,7 +39,7 @@ internal static class ScenarioChecks
 
     static string? FindScenariosPath()
     {
-        var root = Localization.ProjectRoot();
+        var root = AppPaths.ProjectRoot();
         if (root != null)
         {
             var inProject = Path.Combine(root, "tests", "scenarios.json");
@@ -50,7 +54,7 @@ internal static class ScenarioChecks
         if (Path.IsPathRooted(file)) return file;
         var full = Path.GetFullPath(file);
         if (File.Exists(full)) return full;
-        var root = Localization.ProjectRoot();
+        var root = AppPaths.ProjectRoot();
         return root != null ? Path.Combine(root, file) : full;
     }
 
@@ -81,7 +85,7 @@ internal static class ScenarioChecks
             UsageHistory.ClearInMemoryForTest();
             Localization.Reload();
             if (suite.InstalledApps != null) AppIndex.SetForTest(suite.InstalledApps);
-            else if (cases.Any(c => c.Expect == nameof(Command.LaunchApp))) AppIndex.Refresh();
+            else if (cases.Any(c => c.Expect == nameof(Command.LaunchApp))) StartMenu.Refresh();
 
             int pass = 0, partial = 0, fail = 0;
             int nLex = 0, nMl = 0, nHyb = 0, nNone = 0;

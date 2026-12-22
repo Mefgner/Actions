@@ -7,11 +7,7 @@ using System.Threading;
 
 namespace Actions;
 
-/// <summary>
-/// Interactive diagnostic for voice input: Actions.exe --check-voice &lt;dir&gt;
-/// Lists audio devices, records one spoken phrase, saves raw.wav + processed.wav for playback,
-/// runs Whisper + Search/MiniLM, and writes a full report to &lt;dir&gt;\voice.txt.
-/// </summary>
+/// <summary>Records one phrase and reports every voice stage for --check-voice.</summary>
 internal static class VoiceDiagnostics
 {
     public static int Run(string directory)

@@ -6,21 +6,10 @@ using System.Threading.Tasks;
 
 namespace Actions;
 
-internal sealed record IndexedApp(string Name, string NormalizedName, string ShortcutPath);
-
-/// <summary>
-/// Lightweight index of Windows Start Menu shortcuts (~5 ms scan, < 1 MB RAM).
-/// Enables launching installed apps (VS Code, Telegram, Spotify, Discord, etc.) directly from Actions.
-/// </summary>
-internal static class AppIndex
+/// <summary>Scans Start Menu shortcuts into AppIndex.</summary>
+internal static class StartMenu
 {
     static readonly string[] ExcludedTerms = ["uninstall", "удалить", "readme", "help", "manual", "license", "documentation", "website"];
-    static volatile IndexedApp[] apps = [];
-
-    public static IndexedApp[] All => apps;
-
-    internal static void SetForTest(params string[] names) =>
-        apps = names.Select(name => new IndexedApp(name, name.ToLowerInvariant(), name + ".lnk")).ToArray();
 
     public static void RefreshAsync() => _ = Task.Run(Refresh);
 
@@ -50,7 +39,7 @@ internal static class AppIndex
                 }
             }
 
-            apps = seen.Values.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            AppIndex.Set(seen.Values.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToArray());
         }
         catch { }
     }
