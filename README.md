@@ -50,7 +50,7 @@ What **Actions Setup** does:
 
 - Type `sound` and use `↑` `↓` to pick one of the three results. Press `Enter` or click a row to confirm.
 - Type `volume 35` (or relative: `louder`, `добавить громкости`, `decrease volume by 20`). Press `Enter` to enter adjustment mode, tweak with `←` `→` or direct digits `0–9`, then `Enter` to apply.
-- Type math or conversions inline: `2 + 2 * 5`, `450 + 15%`, `20% of 3200`, `sqrt(144)`, `120 km to mi`, `2.5 gb to mb`, `0xff`, `#6744EB`, `uuid`. Press `Enter` to copy the answer directly to the clipboard.
+- Type math or conversions inline: `2 + 2 * 5`, `450 + 15%`, `20% of 3200`, `sqrt(144)`, `120 km to mi`, `2.5 gb to mb`, `0xff`, `#6744EB`, `uuid`. Words before the formula are fine: `calculate 2+2`. Press `Enter` to copy the answer directly to the clipboard.
 - Type a link (`github.com`, `localhost:3000`, `https://...`) or an existing folder path (`%AppData%`, `C:\Windows`) to open it directly.
 - Search the web with `? query`, `g query`, `yt query`, `wiki query`, or simply type any free-form query — configure your default search engine (Google, DuckDuckGo, Bing, Perplexity, YouTube, Wikipedia) in **Settings...** from the tray menu (or type `actions settings`).
 - Try built-in actions (`browser`, `open downloads`, `calculator`, `notepad`, `task manager`, `lock pc`, `dark mode`, `clean clipboard`, `settings`, `microphone`, `mute sound`) or launch any installed Start Menu app by name.

@@ -11,6 +11,7 @@ internal sealed record ModelPrediction(string Command, int? Percent, double Conf
 /// <summary>Turns typed text into at most three ranked suggestions and merges model predictions into them.</summary>
 /// <remarks>
 /// Order: web prefix, URL, path, inline tools, blocking words, commands and apps. The first four return at once.
+/// A number is a level for a command, but part of the name for an app. Both readings are scored.
 /// An empty result is a valid answer for negation, "close" and numbers out of range. Do not add a guess.
 /// Words and grammar of other languages belong in the search section of locales/*.json. RebuildRules merges every pack.
 /// </remarks>
@@ -22,7 +23,9 @@ internal static class Search
     const double HybridModelThreshold = 0.50;
 
     // English core grammar (always active, even with zero language overlays).
-    static readonly string[] CoreLeadingVerbs = ["open", "launch", "show", "start", "set", "folder"];
+    static readonly string[] CoreLeadingVerbs = ["open", "launch", "show", "start", "set", "folder", "run"];
+    static readonly string[] CoreFormulaPrefixes = ["calculate", "calculator", "calc", "compute", "evaluate", "solve", "convert",
+        "what is", "what's", "what’s", "whats", "how much is"];
     static readonly string[] CoreBlockingWords = ["not", "never", "cancel", "don't", "don’t", "close", "quit", "exit", "delete", "minimize"];
     static readonly string[] CoreInvalidNumberWords = ["minus"];
     static readonly string[] CoreTrailingPrepositions = ["to", "at", "by"];
@@ -32,7 +35,19 @@ internal static class Search
         @"(?:(?<=^|\s)|(?<=[^\d\s]))(\d{1,4})\s*%?(?=$|\s)",
         RegexOptions.Compiled);
 
+    static readonly Regex NameToken = new(@"\p{L}+|\d+", RegexOptions.Compiled);
+    static readonly Regex FormulaEnd = new(@"\s*=?\s*\??$", RegexOptions.Compiled);
+
+    // Reduces Latin spelling to its sound, so a transliterated name meets the original ("kod" and "code").
+    static readonly (Regex Spelling, string Sound)[] SoundRules = new (string, string)[]
+    {
+        ("ck", "k"), ("ph", "f"), ("th", "t"), ("dj", "j"), ("c(?=[eiy])", "s"), ("c(?!h)", "k"), ("w", "v"), ("x", "ks"),
+        ("q", "k"), ("y", "i"), ("ee|ea", "i"), ("oo", "u"), (@"(?<=\p{L}{2}[^\Waeiou\d])e(?!\p{L})", ""), (@"(\p{L})\1+", "$1")
+    }.Select(rule => (new Regex(rule.Item1, RegexOptions.Compiled), rule.Item2)).ToArray();
+
     static Regex leadingVerbs = null!;
+    static Regex formulaPrefix = null!;
+    static Dictionary<char, string> transliteration = [];
     static string[] appVerbPrefixes = [];
     static Dictionary<string, string[]> appAliases = [];
     static Regex blockingIntent = null!;
@@ -59,6 +74,8 @@ internal static class Search
     static void RebuildRules()
     {
         var verbs = new List<string>(CoreLeadingVerbs);
+        var formulas = new List<string>(CoreFormulaPrefixes);
+        var letters = new Dictionary<char, string>();
         var blocking = new List<string>(CoreBlockingWords);
         var invalidWords = new List<string>(CoreInvalidNumberWords);
         var prepositions = new List<string>(CoreTrailingPrepositions);
@@ -70,6 +87,9 @@ internal static class Search
             var s = pack.Search;
             if (s == null) continue;
             if (s.LeadingVerbs != null) verbs.AddRange(s.LeadingVerbs);
+            if (s.FormulaPrefixes != null) formulas.AddRange(s.FormulaPrefixes);
+            foreach (var (from, to) in s.Transliteration ?? [])
+                if (from.Length == 1 && to != null) letters[char.ToLowerInvariant(from[0])] = to.ToLowerInvariant();
             if (s.BlockingWords != null) blocking.AddRange(s.BlockingWords);
             if (s.InvalidNumberWords != null) invalidWords.AddRange(s.InvalidNumberWords);
             if (s.TrailingPrepositions != null) prepositions.AddRange(s.TrailingPrepositions);
@@ -86,6 +106,7 @@ internal static class Search
         }
 
         charFold = folds;
+        transliteration = letters;
         overlayLayouts = layouts.ToArray();
         appVerbPrefixes = verbs.Select(Normalize).Where(v => v.Length >= 4).Distinct().ToArray();
         appAliases = Localization.Overlays
@@ -103,6 +124,7 @@ internal static class Search
                 .Select(Regex.Escape));
 
         leadingVerbs = new Regex($@"^(?:(?:{JoinEscaped(verbs)}) )+", RegexOptions.Compiled);
+        formulaPrefix = new Regex($@"^(?:(?:{JoinEscaped(formulas)})\s*:?\s+)+(?=.*\d)", RegexOptions.Compiled);
         blockingIntent = new Regex($@"(?:^|\s)(?:{JoinEscaped(blocking)})(?:\s|$)", RegexOptions.Compiled);
         invalidNumber = new Regex($@"(?:[-−]\s*\d|(?:{JoinEscaped(invalidWords)})\s+\d)", RegexOptions.Compiled);
         trailingPreposition = new Regex($@"(?:\s+(?:{JoinEscaped(prepositions)}))+$", RegexOptions.Compiled);
@@ -193,8 +215,10 @@ internal static class Search
             return [new SearchHit(item, 1.0)];
         }
 
-        // 4. Inline formula / unit / dev converter ("2+2*5", "15% of 200", "120 km to mi", "0xff", "uuid").
-        var inline = InlineTools.TryEvaluate(trimmed);
+        // 4. Inline formula / unit / dev converter ("2+2*5", "15% of 200", "120 km to mi", "0xff", "uuid"), also after "calculate" or "what is".
+        var inline = InlineTools.TryEvaluate(trimmed) ?? EvaluateRequest(raw, raw);
+        foreach (var layout in overlayLayouts)
+            inline ??= EvaluateRequest(SwapLayout(raw, layout), raw);
         if (inline != null)
         {
             var item = ActionCatalog.InlineResultSpec.ToSuggestion(
@@ -220,6 +244,13 @@ internal static class Search
         }
 
         return [];
+    }
+
+    // Drops the words around a formula. Pass text in another layout to recognize them there. The formula comes from raw.
+    static InlineResult? EvaluateRequest(string text, string raw)
+    {
+        var formula = FormulaEnd.Replace(raw[formulaPrefix.Match(text).Length..], "");
+        return formula == raw ? null : InlineTools.TryEvaluate(formula);
     }
 
     public static Suggestion? BuildWebFallback(string input)
@@ -298,24 +329,35 @@ internal static class Search
         var query = leadingVerbs.Replace(raw, "");
         if (query == "") return [];
 
-        bool hasInvalidNumber = invalidNumber.IsMatch(query);
+        var scored = new List<SearchHit>();
         var numbers = NumberToken.Matches(query);
-        if (hasInvalidNumber || numbers.Count > 1)
-            return [];
-
-        int? parsedPercent = null;
-        string textQuery = query;
-        if (numbers.Count == 1)
+        if (numbers.Count == 0 && !invalidNumber.IsMatch(query))
+            ScoreCommands(query, null, multiplier, scored);
+        else if (numbers.Count == 1 && !invalidNumber.IsMatch(query)
+            && int.TryParse(numbers[0].Groups[1].Value, out int level) && level <= 100)
         {
-            if (!int.TryParse(numbers[0].Groups[1].Value, out int n) || n < 0 || n > 100)
-                return [];
-            parsedPercent = n;
-            textQuery = Regex.Replace(NumberToken.Replace(query, " "), @"\s+", " ").Trim();
-            textQuery = trailingPreposition.Replace(textQuery, "").Trim();
-            textQuery = leadingVerbs.Replace(textQuery, "").Trim();
-            if (textQuery == "") return [];
+            string setting = Regex.Replace(NumberToken.Replace(query, " "), @"\s+", " ").Trim();
+            setting = trailingPreposition.Replace(setting, "").Trim();
+            setting = leadingVerbs.Replace(setting, "").Trim();
+            // One or two letters barely name a setting. Joined to the digits ("t3", "f1") they are a name.
+            int start = numbers[0].Index;
+            bool joined = start > 0 && query[start - 1] != ' ';
+            if (setting.Length >= 3)
+                ScoreCommands(setting, level, multiplier, scored);
+            else if (setting != "" && !joined)
+                ScoreCommands(setting, level, multiplier * 0.90, scored);
         }
+        ScoreApps(query, multiplier, scored);
 
+        return scored
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Item.Id == Command.LaunchApp ? int.MaxValue : Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
+            .Take(3)
+            .ToArray();
+    }
+
+    static void ScoreCommands(string textQuery, int? parsedPercent, double multiplier, List<SearchHit> scored)
+    {
         static double ScoreGroup(string[] aliases, string[] vocab, string textQuery)
         {
             double best = 0;
@@ -332,10 +374,11 @@ internal static class Search
             return best;
         }
 
-        var scored = new List<SearchHit>();
         foreach (var spec in ActionCatalog.All)
         {
             if (parsedPercent != null && !spec.SupportsPercent)
+                continue;
+            if (spec.NeedsVerb && !HasVerb(allAliases[spec.Id], textQuery))
                 continue;
 
             double directScore = ScoreGroup(allAliases[spec.Id], aliasVocab[spec.Id], textQuery);
@@ -360,44 +403,107 @@ internal static class Search
             if (best >= LexicalCutoff)
                 scored.Add(new SearchHit(candidate, best));
         }
+    }
 
-        // Also match installed Start Menu apps when query has no numeric argument and >= 3 chars.
-        if (parsedPercent == null && textQuery.Length >= 3)
+    static bool HasVerb(string[] aliases, string query)
+    {
+        var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return aliases.Select(alias => alias.Split(' ')[0]).Distinct()
+            .Any(verb => words.Any(word => word[0] == verb[0] && (verb.StartsWith(word, StringComparison.Ordinal)
+                || word.StartsWith(verb, StringComparison.Ordinal) || ScoreToken(verb, word) >= 0.60)));
+    }
+
+    // Matches installed apps by the whole query, digits included.
+    static void ScoreApps(string query, double multiplier, List<SearchHit> scored)
+    {
+        string appQuery = query;
+        int space = query.IndexOf(' ');
+        if (space >= 4 && IsAppQuery(query[(space + 1)..]))
         {
-            string appQuery = textQuery;
-            int space = textQuery.IndexOf(' ');
-            if (space >= 4 && textQuery.Length - space > 3)
+            string first = query[..space];
+            if (appVerbPrefixes.Any(v => v[0] == first[0] && DamerauLevenshtein(v, first, 1) == 1))
+                appQuery = query[(space + 1)..];
+        }
+        if (!IsAppQuery(appQuery)) return;
+
+        var words = NameWords(appQuery);
+        var numbers = words.Where(word => char.IsDigit(word[0])).ToArray();
+        bool named = numbers.Length > 0 && IsAppQuery(string.Concat(words));
+        // Skipped after a layout swap: two guesses in a row turn ordinary words into app names.
+        var spelled = multiplier == 1.0 ? Transliterate(appQuery) : appQuery;
+        var sounds = spelled == appQuery ? [] : SoundWords(spelled);
+        bool pronounced = IsAppQuery(string.Concat(sounds));
+
+        foreach (var app in AppIndex.All)
+        {
+            var nameWords = NameWords(app.NormalizedName);
+            double nameScore = 0;
+            // A typo never changes a version: "2019" is not a misspelled "2022".
+            if (numbers.All(nameWords.Contains))
             {
-                string first = textQuery[..space];
-                if (appVerbPrefixes.Any(v => v[0] == first[0] && DamerauLevenshtein(v, first, 1) == 1))
-                    appQuery = textQuery[(space + 1)..];
-            }
-            foreach (var app in AppIndex.All)
-            {
-                double nameScore = ScoreAlias(app.NormalizedName, textQuery);
-                if (appQuery != textQuery)
+                nameScore = ScoreAlias(app.NormalizedName, query);
+                if (appQuery != query)
                     nameScore = Math.Max(nameScore, ScoreAlias(app.NormalizedName, appQuery));
-                // Aliases resolve only to real shortcuts and never supply a launch path.
-                if (appAliases.TryGetValue(app.NormalizedName, out var names))
-                    foreach (var name in names)
-                        if (name.StartsWith(appQuery, StringComparison.Ordinal))
-                            nameScore = Math.Max(nameScore, name == appQuery ? 1.0 : 0.92);
-                double appScore = nameScore * multiplier * 0.95;
-                if (appScore >= 0.72)
-                {
-                    var item = ActionCatalog.LaunchAppSpec.ToSuggestion(
-                        titleOverride: app.Name,
-                        payload: app.ShortcutPath);
-                    scored.Add(new SearchHit(item, appScore));
-                }
+            }
+            if (named)
+                nameScore = Math.Max(nameScore, ScoreWords(nameWords, words));
+            if (pronounced)
+                nameScore = Math.Max(nameScore, 0.97 * ScoreWords(SoundWords(app.NormalizedName), sounds, bySound: true));
+            // Aliases resolve only to real shortcuts and never supply a launch path.
+            if (appAliases.TryGetValue(app.NormalizedName, out var names))
+                foreach (var name in names)
+                    if (name.StartsWith(appQuery, StringComparison.Ordinal))
+                        nameScore = Math.Max(nameScore, name == appQuery ? 1.0 : 0.92);
+            double appScore = nameScore * multiplier * 0.95;
+            if (appScore >= 0.72)
+            {
+                var item = ActionCatalog.LaunchAppSpec.ToSuggestion(
+                    titleOverride: app.Name,
+                    payload: app.ShortcutPath);
+                scored.Add(new SearchHit(item, appScore));
             }
         }
+    }
 
-        return scored
-            .OrderByDescending(x => x.Score)
-            .ThenBy(x => x.Item.Id == Command.LaunchApp ? int.MaxValue : Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
-            .Take(3)
-            .ToArray();
+    // Two characters are enough only for a letter with a digit ("t3").
+    static bool IsAppQuery(string text) =>
+        text.Length >= 3 || (text.Length == 2 && text.Any(char.IsLetter) && text.Any(char.IsDigit));
+
+    // Splits letters from digits and drops punctuation, so "7zip", "7 zip" and "7-Zip" are the same.
+    static string[] NameWords(string text) => NameToken.Matches(text).Select(m => m.Value).ToArray();
+
+    static string Transliterate(string text) =>
+        string.Concat(text.Select(c => transliteration.TryGetValue(c, out var latin) ? latin : c.ToString()));
+
+    static string[] SoundWords(string text)
+    {
+        foreach (var (spelling, sound) in SoundRules) text = spelling.Replace(text, sound);
+        return NameWords(text);
+    }
+
+    // Finds the query words in the name, in order and next to each other. The last word may be unfinished.
+    // A transliterated query may have a typo, because its spelling is a guess. A single word then needs more evidence.
+    static double ScoreWords(string[] name, string[] query, bool bySound = false)
+    {
+        double best = 0;
+        for (int start = 0; query.Length > 0 && start + query.Length <= name.Length; start++)
+        {
+            bool partial = false, typo = false, matched = true;
+            for (int i = 0; i < query.Length && matched; i++)
+            {
+                string word = query[i], target = name[start + i];
+                if (word == target) continue;
+                if (i == query.Length - 1 && target.StartsWith(word, StringComparison.Ordinal)) partial = true;
+                else if (bySound && word.Length >= 5 && word[0] == target[0] && DamerauLevenshtein(target, word, 1) == 1) typo = true;
+                else matched = false;
+            }
+            if (!matched) continue;
+            if (query.Length == 1 && ((start > 0 && (partial || char.IsDigit(query[0][0])))
+                || (bySound && partial && query[0].Length < 4) || (typo && name.Length > 1))) continue;
+            double score = start > 0 ? 0.82 : partial || query.Length < name.Length ? 0.92 : 1.0;
+            best = Math.Max(best, typo ? score * 0.90 : score);
+        }
+        return best;
     }
 
     static double ScoreAlias(string alias, string query)

@@ -9,7 +9,7 @@ namespace Actions;
 /// <summary>Scans Start Menu shortcuts into AppIndex.</summary>
 internal static class StartMenu
 {
-    static readonly string[] ExcludedTerms = ["uninstall", "удалить", "readme", "help", "manual", "license", "documentation", "website"];
+    static readonly string[] ExcludedTerms = ["uninstall", "readme", "help", "manual", "license", "documentation", "website"];
 
     public static void RefreshAsync() => _ = Task.Run(Refresh);
 
@@ -23,6 +23,8 @@ internal static class StartMenu
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs")
             ];
 
+            var excluded = ExcludedTerms.Concat(Localization.Overlays.SelectMany(p => p.Search?.HiddenApps ?? []))
+                .Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
             var seen = new Dictionary<string, IndexedApp>(StringComparer.OrdinalIgnoreCase);
             foreach (var root in roots)
             {
@@ -32,7 +34,7 @@ internal static class StartMenu
                     var name = Path.GetFileNameWithoutExtension(file).Trim();
                     if (name.Length < 2) continue;
                     var lower = name.ToLowerInvariant();
-                    if (ExcludedTerms.Any(t => lower.Contains(t, StringComparison.Ordinal))) continue;
+                    if (excluded.Any(t => lower.Contains(t, StringComparison.Ordinal))) continue;
                     // Avoid duplicating Actions itself or Windows built-in entries already in ActionCatalog.
                     if (lower is "actions" or "notepad" or "calculator" or "блокнот" or "калькулятор") continue;
                     seen.TryAdd(name, new IndexedApp(name, lower.Replace('ё', 'е'), file));

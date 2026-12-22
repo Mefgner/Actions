@@ -35,6 +35,7 @@ internal enum Command
 /// <summary>
 /// Single source of truth for an action (English core).
 /// Translations and extra-language aliases live in locales/*.json overlays.
+/// NeedsVerb: a query must contain the first word of some alias. The object alone ("screen") is no request.
 /// </summary>
 internal sealed record ActionSpec(
     Command Id,
@@ -52,6 +53,7 @@ internal sealed record ActionSpec(
     int DefaultStep = 10,
     bool RestoreFocus = false,
     bool SupportsPercent = false,
+    bool NeedsVerb = false,
     bool ShowsCopyFeedback = false,
     string? ParameterVerb = null,
     bool ShowOnHome = false,
@@ -264,8 +266,9 @@ internal static class ActionCatalog
             Kind: "System",
             DefaultVerb: "Run",
             Icon: "Lock",
-            Aliases: ["lock", "lock pc", "lock screen", "lock computer"],
-            Run: (os, _) => os.LockScreen()),
+            Aliases: ["lock", "lock pc", "lock screen", "lock computer", "lock the screen", "lock my pc", "lock laptop", "lock windows"],
+            Run: (os, _) => os.LockScreen(),
+            NeedsVerb: true),
 
         new(
             Id: Command.CleanClipboard,

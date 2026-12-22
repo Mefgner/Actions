@@ -83,6 +83,14 @@ internal static class Checks
             Check(Search.Find("close notepad").Length == 0, "en blocking verb");
             Check(Search.Find("don't unmute").Length == 0, "en blocking negation");
             Check(Search.Find("weather tomorrow").Length == 0, "en irrelevant");
+            Check(Search.Find("calculate 2+2").Single() is { Id: Command.InlineResult, Payload: "4" }, "en words before a formula");
+            Check(Search.Find("computer").Length == 0 && Search.Find("unlock pc").Length == 0, "en lock needs its verb");
+            Check(Search.Find("t3").Length == 0, "en letter with a digit is not a level");
+            AppIndex.SetForTest("T3 Code (Beta)", "Python 3.12", "Python 3.13");
+            Check(Search.Find("open t3").Single() is { Id: Command.LaunchApp, Title: "T3 Code (Beta)" }, "en app name with a digit");
+            Check(Search.Find("python 3.12").Single().Title == "Python 3.12", "en exact app version");
+            Check(Search.Find("т3 код").Length == 0, "transliteration comes from an overlay");
+            AppIndex.SetForTest();
 
             // 2. Verify overlays (locales/*.json) layer cleanly on top of English core.
             Localization.Reload();

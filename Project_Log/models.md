@@ -10,6 +10,16 @@
 - **Evidence.** The engine comparison is unfinished. Seven test clips had weak initial consonants, probably from Windows noise suppression, so they cannot rank engines. In silence 73% of samples from the normal microphone path were zero, against 1% in raw mode.
 - **Reopen when** a clearly better small model for mixed Russian and English appears, or the user misses voice input in daily use. Start with raw audio.
 
+## 2026-12-22 · Names with digits and transliterated names
+
+**Implemented.** Four requests typed by the user found nothing or the wrong command. All four came from search rules, not from the model.
+
+- **Digits.** Search read `3` in `t3` as a level and matched the remaining `t` with `turn up volume`. Names such as `Visual Studio 2022` could not be found by their full name at all. A number is now a level for commands and part of the name for apps. One or two letters joined to a number are never a level, so `v35` no longer sets the volume. `v 35` and `volume35` still do.
+- **Transliteration.** Cyrillic spellings of Latin app names match by sound, with the letter map in the locale pack. Explicit `appAliases` stay for names that sound different.
+- **Lock PC.** It gained more wordings and now needs its verb. `computer` alone used to offer it.
+- **Formulas.** They may follow words such as `calculate`.
+- **Verified.** 142 of 142 scenarios pass, 39 of them fail on the previous build. Of 29,219 unrelated phrases with 168 app names, 38 changed their result, and all 38 were reviewed. A single short word can still match the start of a longer name, such as `курс` and `Cursor`. Search takes about 0.4 ms per query there, up from 0.17 ms.
+
 ## 2026-12-21 · Model origin
 
 **Rejected · Russian-developed models.** Exclude them, and models fine-tuned or distilled from them, for every purpose. This is the user's choice on principle, so accuracy or speed does not reopen it. It extends the earlier RuBERT and speech exclusions. Russian-language support is unaffected.

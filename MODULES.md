@@ -31,7 +31,7 @@ Look up the module you need, then read the `<remarks>` above its main type: they
 - [ScenarioChecks](ScenarioChecks.cs): Runs tests/scenarios.json through search and the model without a window. Uses ActionCatalog, AppIndex, AppPaths, LocalModel, Localization, Search, StartMenu, UsageHistory.
 - [SettingsWindow](SettingsWindow.xaml.cs): The settings dialog. Uses LocalWhisper, Localization, ShortcutPresets, StartupManager, ThemeManager, UserSettings, VoiceCapture, WebTools.
 - [ShortcutPresets](ShortcutPresets.cs): Hotkey presets and the order to try when one is taken. Uses Localization.
-- [StartMenu](StartMenu.cs): Scans Start Menu shortcuts into AppIndex. Uses AppIndex.
+- [StartMenu](StartMenu.cs): Scans Start Menu shortcuts into AppIndex. Uses AppIndex, Localization.
 - [StartupManager](StartupManager.cs): Registers startup at sign-in, the Start Menu shortcut and uninstall for the current user. Uses Localization.
 - [ThemeManager](ThemeManager.cs): Applies light, dark or system colors to the WPF resources. Uses UserSettings.
 - [VoiceCapture](VoiceCapture.cs): Records 16 kHz speech from the microphone, finds where it ends and normalizes the level. Uses UserSettings.

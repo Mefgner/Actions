@@ -8,6 +8,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-22 · Implemented.** Search finds [app names with digits and transliterated names](models.md#2026-12-22--names-with-digits-and-transliterated-names).
 - **2026-12-22 · Implemented.** [Portable Core](architecture.md#2026-12-22--portable-core) and a [generated module map](architecture.md#2026-12-22--module-contracts-and-generated-map).
 - **2026-12-22 · Verified.** The new structure showed [no measured gain for agents](architecture.md#2026-12-22--agent-trial-of-the-new-structure) at the current size.
 - **2026-12-22 · Accepted.** [Voice engine work is paused](models.md#2026-12-22--voice-engine-work-paused). Existing voice input stays.

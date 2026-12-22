@@ -90,6 +90,8 @@ For example, under `"actions"` in `locales/ru.json`:
 ```
 If omitted from a locale file, the action still displays cleanly in English.
 
+If the object alone is no request ("screen" for Lock PC), set `NeedsVerb: true` on the spec. A query must then contain the first word of some alias, so start every alias with the verb.
+
 ### Step 4. Add a check in `Checks.cs`
 In the English core block of `Checks.Run`:
 ```csharp
@@ -142,6 +144,9 @@ To add e.g. Ukrainian (`uk`), German (`de`), or Polish (`pl`):
 3. Translate `"ui"` and any `"actions"` entries (partial translations are valid; missing fields fall back to English).
 4. Fill `"search"`:
    - `leadingVerbs`, `blockingWords`, `negationWords`, `invalidNumberWords`, `trailingPrepositions`;
+   - `formulaPrefixes` (words before a formula, such as "calculate" or "how much is");
+   - `transliteration` (optional: one letter of the script to Latin, so users can spell Latin app names in it);
+   - `hiddenApps` (optional: parts of shortcut names to skip, such as "uninstall");
    - `charFold` (optional character folding, e.g. `{}` or `{"ß": "ss"}`);
    - `keyboardLayout` (optional — must be exactly 32 chars aligned to QWERTY `qwertyuiop[]asdfghjkl;'zxcvbnm,.`, otherwise `null`);
    - `scriptChars` (extra non-ASCII characters for MiniLM vocab packing, e.g. `"ÄÖÜäöüß"`).

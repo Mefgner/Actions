@@ -84,7 +84,10 @@ internal sealed record ActionLocale(
 internal sealed record SearchLocale(
     Dictionary<string, string>? CharFold = null,
     Dictionary<string, string[]>? AppAliases = null,
+    Dictionary<string, string>? Transliteration = null,
+    string[]? HiddenApps = null,
     string[]? LeadingVerbs = null,
+    string[]? FormulaPrefixes = null,
     string[]? BlockingWords = null,
     string[]? NegationWords = null,
     string[]? InvalidNumberWords = null,
