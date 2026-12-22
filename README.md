@@ -36,7 +36,7 @@ Pin a file, program or command with the pin in its card, `Ctrl + P` or the right
 
 What **Actions Setup** does:
 - Installs Actions, all `locales/*.json` overlays, and the compact local ML worker with its own Python into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
-- Offers offline voice input only in a package built with `-WithVoice`. The default app and package [leave it out](Project_Log/models.md#2026-12-22--voice-input-left-out-of-the-build).
+- Offers offline voice input only in a package built with `-WithVoice`, which is written to `dist\ActionsSetup-Voice`. The default app and package [leave it out](Project_Log/models.md#2026-12-22--voice-input-left-out-of-the-build).
 - Optionally adds **Start with Windows** (`HKCU\...\Run\Actions` with `--background` so it starts quietly in the tray on login). You can also toggle **Start with Windows** anytime from the system tray menu.
 - Optionally creates a **Start Menu** shortcut (`Actions`).
 - Registers Actions in **Windows Settings → Apps → Installed apps** for clean one-click uninstall (or run `Actions.exe --uninstall` / click **Uninstall** in `ActionsSetup.exe`).

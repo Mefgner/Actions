@@ -106,7 +106,9 @@ $zipMB = [math]::Round((Get-Item $payloadZip).Length / 1MB, 2)
 Write-Host "      payload.zip: $zipMB MB"
 
 Write-Host '[4/4] Building ActionsSetup...'
-$setupOut = Join-Path $dist 'ActionsSetup'
+# The voice package is not released, so it never replaces the default one.
+$setupName = if ($WithVoice) { 'ActionsSetup-Voice' } else { 'ActionsSetup' }
+$setupOut = Join-Path $dist $setupName
 if (Test-Path $setupOut) { Remove-Item $setupOut -Recurse -Force }
 dotnet build .\Installer\ActionsSetup.csproj -c Release -p:RestoreConfigFile="$packagingCfg" -o $setupOut
 if ($LASTEXITCODE -ne 0) { throw "ActionsSetup build failed ($LASTEXITCODE)" }
@@ -114,7 +116,8 @@ if ($LASTEXITCODE -ne 0) { throw "ActionsSetup build failed ($LASTEXITCODE)" }
 Remove-Item $stage, $appOut -Recurse -Force
 Remove-Item $payloadZip -Force -ErrorAction SilentlyContinue
 
-$exePath = Join-Path $setupOut 'ActionsSetup.exe'
+$exePath = Join-Path $setupOut "$setupName.exe"
+if ($WithVoice) { Move-Item (Join-Path $setupOut 'ActionsSetup.exe') $exePath }
 $totalMB = [math]::Round(((Get-ChildItem $setupOut -File | Measure-Object Length -Sum).Sum) / 1MB, 2)
 Write-Host ""
 Write-Host "Done! Installer ready at: $exePath (package size: $totalMB MB)"
