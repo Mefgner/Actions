@@ -99,7 +99,6 @@ public partial class Palette
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
-        Timeline.SetDesiredFrameRate(anim, 120);
         RailTrackOffset.BeginAnimation(TranslateTransform.XProperty, anim);
     }
 
@@ -345,7 +344,6 @@ public partial class Palette
                     EasingFunction = new BackEase { Amplitude = .45, EasingMode = EasingMode.EaseOut },
                     FillBehavior = FillBehavior.Stop
                 };
-                Timeline.SetDesiredFrameRate(focusAnim, 120);
                 TileFocusOffset.BeginAnimation(TranslateTransform.XProperty, focusAnim);
             }
 
@@ -470,7 +468,6 @@ public partial class Palette
                 EasingFunction = new BackEase { Amplitude = .45, EasingMode = EasingMode.EaseOut },
                 FillBehavior = FillBehavior.Stop
             };
-            Timeline.SetDesiredFrameRate(anim, 120);
             SelectionOffset.BeginAnimation(TranslateTransform.YProperty, anim);
         }
     }
