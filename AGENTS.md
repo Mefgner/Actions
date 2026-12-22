@@ -18,6 +18,7 @@ This file is shared across coding harnesses (Codex, Antigravity, and others) so 
 - **Single source of truth:** Define actions declaratively in `Core/ActionCatalog.cs`; avoid scattered `switch (item.Id)` blocks.
 - **Core stays portable:** Put logic without WPF or Windows APIs in `Core/`. It never depends on the app. See [Architecture](Architecture.md#layers).
 - **Self-contained repository:** Actions must make sense when cloned alone. Never link to files outside it or require them. Summarize outside evidence here instead.
+- **Commit and push:** Commit, merge into `main` and push without asking once the work is checked and you can resolve any conflict yourself (user, 2026-12-22). Ask when a check fails, a conflict needs a decision, or history would be rewritten. Commit only your own changes, because other agents may be working here.
 - **No unrequested dependencies:** Keep the C# app zero-NuGet and keep RAM/CPU overhead minimal.
 
 ## 3. Project log
