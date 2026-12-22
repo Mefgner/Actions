@@ -1,8 +1,8 @@
-"""Lightweight local MiniLM intent worker (CPU).
+"""Lightweight local intent worker (CPU).
 
-English is the built-in base; additional languages (scripts, negation words)
-are loaded dynamically from apps/Actions/locales/*.json overlays.
-The worker can only suggest ranked commands; it never executes them.
+Runs E23, a MiniLM fine-tuned for Actions, which returns the object, action, intent and negation of
+a request in one pass. Negation words, question prefixes and example phrases come from English
+defaults and locales/*.json overlays. The worker only suggests ranked commands; it never executes them.
 """
 import os
 
@@ -32,12 +32,7 @@ import onnxruntime as rt
 
 rt.set_default_logger_severity(3)
 
-WEIGHTS_CANDIDATES = (
-    pack_model.OUT_DIR / "full_attention_741.npz",
-    HERE / "models/full_attention_741.npz",
-    pack_model.ENCODERS / "composition/attention/full_attention_741.npz",
-)
-WEIGHTS_PATH = next((p for p in WEIGHTS_CANDIDATES if p.exists()), WEIGHTS_CANDIDATES[1])
+MODEL_DIR = Path(os.environ.get("ACTIONS_INTENT_DIR") or HERE / ".model/intent")
 
 FIELDS = ("obj", "action", "intent", "neg")
 SUPPORTED = {
@@ -60,6 +55,14 @@ NUMBER = re.compile(r"\d+")
 
 # Standalone suggestions need >= 0.80 in C#; emit >= 0.50 so C# can fuse with fuzzy search.
 MIN_EMIT_CONFIDENCE = 0.50
+STANDALONE_CONFIDENCE = 0.80
+
+# Tuned on the 324 development queries, not on the locked test. See ML.md.
+CLASS_CONFIDENCE = 0.70
+EXAMPLE_SIMILARITY = 0.85
+EXAMPLE_MARGIN = 0.30
+CLOSE_REJECT_CONFIDENCE = 0.65
+UNSUPPORTED_REJECT_CONFIDENCE = 0.80
 
 
 def build_language_rules(packs: list[dict]) -> tuple[re.Pattern, re.Pattern, re.Pattern]:
@@ -90,7 +93,7 @@ class UnigramTokenizer:
         max_len = 1
         min_score = 0.0
         with vocab_path.open("r", encoding="utf-8") as f:
-            self.unk_id = int(f.readline().strip())
+            self.unk_id = int(f.readline().split("\t")[0])
             for idx, line in enumerate(f):
                 piece, score_str = line.rstrip("\n").split("\t", 1)
                 sc = float(score_str)
@@ -155,30 +158,9 @@ class UnigramTokenizer:
         return ids
 
 
-def softmax(x: np.ndarray, axis: int) -> np.ndarray:
-    e = np.exp(x - x.max(axis=axis, keepdims=True))
-    return e / e.sum(axis=axis, keepdims=True)
-
-
-def load_heads(path: Path):
-    with np.load(path, allow_pickle=False) as d:
-        labels = json.loads(str(d["labels"]))
-        params = {k: d[k] for k in ("q", "w", "b", "out", "bias") if k in d.files}
-    counts = [len(labels[k]) for k in FIELDS]
-    return params, labels, counts
-
-
-def forward_attention(params, states: np.ndarray, counts: list[int]) -> np.ndarray:
-    scores = states @ params["q"]
-    weights = softmax(scores, 1)
-    pooled = (weights.transpose(0, 2, 1) @ states).transpose(1, 0, 2)
-    length = np.sqrt(np.sum(pooled * pooled, axis=2, keepdims=True) + 1e-10)
-    features = (pooled / length) * np.float32(384.0 ** 0.5)
-    hidden = np.maximum(features @ params["w"] + params["b"], 0)
-    logits = hidden @ params["out"] + params["bias"]
-    for i, c in enumerate(counts):
-        logits[i, :, c:] = -np.inf
-    return softmax(logits[:, 0, :], 1)
+def softmax(x: np.ndarray) -> np.ndarray:
+    e = np.exp(x - x.max())
+    return e / e.sum()
 
 
 def parse_percent(cmd: str, text: str) -> tuple[bool, int | None]:
@@ -196,22 +178,20 @@ def parse_percent(cmd: str, text: str) -> tuple[bool, int | None]:
 
 packs = pack_model.load_locale_packs()
 NEGATIVE, INVALID_NUM, QUESTION = build_language_rules(packs)
-if not pack_model.is_up_to_date(packs) and pack_model.can_pack():
-    pack_model.pack(packs)
 
-tokenizer = UnigramTokenizer(pack_model.OUT_VOCAB)
-params, labels, counts = load_heads(WEIGHTS_PATH)
+tokenizer = UnigramTokenizer(MODEL_DIR / "vocab.tsv")
+labels = json.loads((MODEL_DIR / "labels.json").read_text(encoding="utf-8"))
 
 opt = rt.SessionOptions()
 opt.intra_op_num_threads = 4
 opt.inter_op_num_threads = 1
 opt.enable_cpu_mem_arena = False
 opt.enable_mem_pattern = False
-session = rt.InferenceSession(str(pack_model.OUT_ONNX), opt, providers=["CPUExecutionProvider"])
+session = rt.InferenceSession(str(MODEL_DIR / "intent.onnx"), opt, providers=["CPUExecutionProvider"])
 gc.collect()
 
 # English examples plus optional localized examples, embedded once per worker.
-# MiniLM maps 50+ languages into the same vector space, so English prototypes generalize across languages.
+# The encoder is multilingual, so English examples also cover Russian requests.
 SEMANTIC_PROTOTYPES: dict[str, tuple[str, ...]] = {
     "INCREASE_AUDIO": ("turn up volume", "increase volume", "make it louder", "raise sound level", "more volume"),
     "DECREASE_AUDIO": ("turn down volume", "decrease volume", "make it quieter", "lower sound level", "less volume"),
@@ -226,13 +206,17 @@ SEMANTIC_PROTOTYPES: dict[str, tuple[str, ...]] = {
 
 REQ_IDX = labels["intent"].index("REQUEST")
 NEG0_IDX = labels["neg"].index("0")
+OUTPUTS = [f"{field}_logits" for field in FIELDS] + ["token_states"]
 
 
-def encode_states(text: str) -> np.ndarray:
-    ids = np.asarray(tokenizer.encode(text), dtype=np.int64)[None, :]
-    mask = np.ones_like(ids)
-    tids = np.zeros_like(ids)
-    return session.run(None, {"input_ids": ids, "attention_mask": mask, "token_type_ids": tids})[0][0]
+def encode(text: str) -> tuple[list[np.ndarray], np.ndarray]:
+    """Return class probabilities in FIELDS order and the token states."""
+    # Training phrases are almost all lowercase, and a capital letter changes the tokens.
+    ids = np.asarray(tokenizer.encode(text.lower()), dtype=np.int64)[None, :]
+    *logits, states = session.run(
+        OUTPUTS, {"input_ids": ids, "attention_mask": np.ones_like(ids), "token_type_ids": np.zeros_like(ids)}
+    )
+    return [softmax(x[0]) for x in logits], states[0]
 
 
 def mean_unit(states: np.ndarray) -> np.ndarray:
@@ -250,96 +234,55 @@ for pack in packs:
             SEMANTIC_PROTOTYPES[cmd] += tuple(p for p in phrases if isinstance(p, str) and p.strip())
 
 PROTO_VECTORS: dict[str, np.ndarray] = {
-    cmd: np.stack([mean_unit(encode_states(p)) for p in phrases])
+    cmd: np.stack([mean_unit(encode(p)[1]) for p in phrases])
     for cmd, phrases in SEMANTIC_PROTOTYPES.items()
 }
 
 
-def semantic_fallback(states: np.ndarray, text: str) -> list[dict]:
-    # Never match parameterized numeric queries via prototype similarity alone.
+def match_examples(states: np.ndarray, text: str) -> list[dict]:
+    """Match a request without numbers to the example phrases of one command."""
     if NUMBER.search(text):
         return []
     vec = mean_unit(states)
-    ranked = sorted(
-        ((cmd, float((mat @ vec).max())) for cmd, mat in PROTO_VECTORS.items()),
-        key=lambda x: x[1],
-        reverse=True,
-    )
-    best_cmd, best_sim = ranked[0]
-    second_sim = ranked[1][1] if len(ranked) > 1 else 0.0
-    margin = best_sim - second_sim
-    # Generic request wording can resemble a math request even with a large margin.
-    if best_cmd == "OPEN_CALCULATOR" and (best_sim < 0.81 or margin < 0.10):
+    ranked = sorted(((float((mat @ vec).max()), cmd) for cmd, mat in PROTO_VECTORS.items()), reverse=True)
+    (best, cmd), (second, _) = ranked[:2]
+    if best < EXAMPLE_SIMILARITY or best - second < EXAMPLE_MARGIN:
         return []
-    # Require strong semantic similarity AND clear separation from competing commands.
-    if (best_sim >= 0.78 and margin >= 0.06) or (best_sim >= 0.73 and margin >= 0.18):
-        conf = min(0.95, max(0.80, best_sim))
-        return [{"Command": best_cmd, "Percent": None, "Confidence": round(conf, 4)}]
-    return []
+    return [{"Command": cmd, "Percent": None, "Confidence": round(min(0.95, best), 4)}]
 
 
 def suggest(text: str) -> list[dict]:
     if not text.strip() or NEGATIVE.search(text) or QUESTION.match(text):
         return []
-    out = encode_states(text)
-    content = out[1:-1] if len(out) > 2 else out[:1]
-    probs = forward_attention(params, content[None, :, :], counts)
-
-    p_obj, p_act, p_intent, p_neg = probs[0], probs[1], probs[2], probs[3]
-    p_req = float(p_intent[REQ_IDX])
-    p_not_neg = float(p_neg[NEG0_IDX])
-    gate = min(p_req, p_not_neg)
-
-    # Reject non-request intents (questions, irrelevant chitchat, multi-step).
-    if int(p_intent.argmax()) != REQ_IDX or p_req < MIN_EMIT_CONFIDENCE:
+    (p_obj, p_act, p_intent, p_neg), states = encode(text)
+    p_request = float(p_intent[REQ_IDX])
+    if int(p_intent.argmax()) != REQ_IDX or p_request < MIN_EMIT_CONFIDENCE or int(p_neg.argmax()) != NEG0_IDX:
         return []
-
-    # Reject unsupported actions predicted with clear confidence (e.g. CLOSE_EDITOR, SET_BRIGHTNESS).
-    top_cmd = f"{labels['action'][int(p_act.argmax())]}_{labels['obj'][int(p_obj.argmax())]}"
-    top_pair_conf = min(float(p_act.max()), float(p_obj.max()))
-    if top_cmd not in SUPPORTED and top_pair_conf >= 0.65:
-        # Arithmetic verbs sometimes predict INCREASE_CALCULATOR, SET_MIC, etc.
-        # Only recover a strong calculator match, never a system change.
-        if gate >= MIN_EMIT_CONFIDENCE and not top_cmd.startswith(("CLOSE_", "MINIMIZE_")):
-            match = semantic_fallback(out, text)
-            if match and match[0]["Command"] == "OPEN_CALCULATOR":
-                return match
-        return []
+    gate = min(p_request, float(p_neg[NEG0_IDX]))
 
     candidates: list[dict] = []
-    if int(p_neg.argmax()) == NEG0_IDX and gate >= MIN_EMIT_CONFIDENCE:
-        for ai, act in enumerate(labels["action"]):
-            pa = float(p_act[ai])
-            if pa < 0.15:
+    for action, pa in zip(labels["action"], p_act):
+        for obj, po in zip(labels["obj"], p_obj):
+            cmd = f"{action}_{obj}"
+            confidence = min(gate, float(pa), float(po))
+            if cmd not in SUPPORTED or confidence < MIN_EMIT_CONFIDENCE:
                 continue
-            for oi, obj in enumerate(labels["obj"]):
-                po = float(p_obj[oi])
-                if po < 0.15:
-                    continue
-                cmd = f"{act}_{obj}"
-                if cmd not in SUPPORTED:
-                    continue
-                conf = min(gate, pa, po)
-                if conf < MIN_EMIT_CONFIDENCE:
-                    continue
-                ok, percent = parse_percent(cmd, text)
-                if not ok:
-                    continue
-                candidates.append({
-                    "Command": cmd,
-                    "Percent": percent,
-                    "Confidence": round(conf, 4),
-                })
-
+            ok, percent = parse_percent(cmd, text)
+            if ok:
+                candidates.append({"Command": cmd, "Percent": percent, "Confidence": round(confidence, 4)})
     candidates.sort(key=lambda c: c["Confidence"], reverse=True)
-    if not candidates or candidates[0]["Confidence"] < 0.80:
-        # Elliptical phrases like "no audio", "without sound", "тишина" can confuse the binary neg head
-        # while still mapping tightly to MUTE_AUDIO in MiniLM's shared multilingual embedding space.
-        sem = semantic_fallback(out, text)
-        if sem:
-            return sem
+    if candidates and candidates[0]["Confidence"] >= CLASS_CONFIDENCE:
+        # C# shows a suggestion without a fuzzy match only from STANDALONE_CONFIDENCE.
+        candidates[0]["Confidence"] = max(STANDALONE_CONFIDENCE, candidates[0]["Confidence"])
+        return candidates[:3]
 
-    return candidates[:3]
+    # A confident unsupported request, such as closing an app or setting brightness, must not match examples.
+    action = labels["action"][int(p_act.argmax())]
+    confidence = min(float(p_act.max()), float(p_obj.max()))
+    limit = CLOSE_REJECT_CONFIDENCE if action in ("CLOSE", "MINIMIZE") else UNSUPPORTED_REJECT_CONFIDENCE
+    if not candidates and confidence >= limit:
+        return []
+    return match_examples(states, text) or candidates[:3]
 
 
 if __name__ == "__main__":

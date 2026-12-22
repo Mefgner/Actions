@@ -125,7 +125,7 @@ Check(Search.Find("task manager").First().Id == Command.TaskManager, "en task ma
 
 ## 6. Recipe D: Wire an Action to the Local ML Model
 
-Trained labels in `full_attention_741.npz`:
+Trained labels, listed in `.model/intent/labels.json`:
 - Objects: `AUDIO`, `BRIGHTNESS`, `BROWSER`, `CALCULATOR`, `DOWNLOADS`, `EDITOR`, `MIC`, `SETTINGS`
 - Actions: `OPEN`, `CLOSE`, `MINIMIZE`, `MUTE`, `UNMUTE`, `INCREASE`, `DECREASE`, `SET`
 
@@ -149,8 +149,8 @@ To add e.g. Ukrainian (`uk`), German (`de`), or Polish (`pl`):
    - `hiddenApps` (optional: parts of shortcut names to skip, such as "uninstall");
    - `charFold` (optional character folding, e.g. `{}` or `{"ß": "ss"}`);
    - `keyboardLayout` (optional — must be exactly 32 chars aligned to QWERTY `qwertyuiop[]asdfghjkl;'zxcvbnm,.`, otherwise `null`);
-   - `scriptChars` (extra non-ASCII characters for MiniLM vocab packing, e.g. `"ÄÖÜäöüß"`).
-5. Done — the language appears in the tray `Language` menu, joins fuzzy search automatically, and `suggest.py` automatically repacks `.model/mini_runtime.onnx` on next launch.
+   - `scriptChars` (extra non-ASCII characters of the language, e.g. `"ÄÖÜäöüß"`).
+5. Done — the language appears in the tray `Language` menu, and joins fuzzy search automatically. Natural-language requests in a language other than English or Russian need a [retrained model](ML.md#setting-up-the-model).
 
 ---
 
