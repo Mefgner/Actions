@@ -3,6 +3,7 @@ obj/
 .check/
 .dotnet/
 .model/
+.python/
 .voice/
 .settings.json
 dist/

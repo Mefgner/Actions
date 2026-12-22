@@ -50,9 +50,14 @@ Copy-Item (Join-Path $appOut 'Actions.runtimeconfig.json') $stage
 Copy-Item (Join-Path $root 'locales') (Join-Path $stage 'locales') -Recurse -Force
 
 if (-not $SkipModel) {
-    Write-Host '[2b/4] Staging intent model and ONNX runtime...'
+    Write-Host '[2b/4] Staging intent model, ONNX runtime and Python...'
     $modelFiles = 'intent.onnx', 'labels.json', 'vocab.tsv' | ForEach-Object { Join-Path $root ".model\intent\$_" }
     $ortLib = Join-Path $root '..\..\experiments\001-actions\encoders\lib\onnxruntime'
+    $pythonRuntime = Join-Path $root '.python\runtime'
+    $pythonLib = Join-Path $root '.python\lib'
+    foreach ($path in $pythonRuntime, $pythonLib) {
+        if (-not (Test-Path $path)) { throw "Missing $path. Run: python prepare_python.py" }
+    }
     # A package without its model would install silently and never suggest anything.
     foreach ($path in $modelFiles + $ortLib) {
         if (-not (Test-Path $path)) { throw "Missing $path. See ML.md, or pass -SkipModel to build without the model." }
@@ -66,6 +71,8 @@ if (-not $SkipModel) {
     $stageLib = Join-Path $stage 'ml\lib'
     New-Item -ItemType Directory -Path $stageLib -Force | Out-Null
     Copy-Item $ortLib (Join-Path $stageLib 'onnxruntime') -Recurse -Force
+    Copy-Item (Join-Path $pythonLib '*') $stageLib -Recurse -Force
+    Copy-Item $pythonRuntime (Join-Path $stage 'python') -Recurse -Force
 }
 
 if ($WithVoice) {

@@ -28,12 +28,13 @@ Pin a file, program or command with the pin in its card, `Ctrl + P` or the right
 Build the per-user Windows installer (`%LocalAppData%\Programs\Actions`, no admin rights required):
 
 ```powershell
+python prepare_python.py
 powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 .\dist\ActionsSetup\ActionsSetup.exe
 ```
 
 What **Actions Setup** does:
-- Installs Actions, all `locales/*.json` overlays, and the compact local ML worker into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
+- Installs Actions, all `locales/*.json` overlays, and the compact local ML worker with its own Python into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
 - Offers offline voice input only in a package built with `-WithVoice`. The default app and package [leave it out](Project_Log/models.md#2026-12-22--voice-input-left-out-of-the-build).
 - Optionally adds **Start with Windows** (`HKCU\...\Run\Actions` with `--background` so it starts quietly in the tray on login). You can also toggle **Start with Windows** anytime from the system tray menu.
 - Optionally creates a **Start Menu** shortcut (`Actions`).
@@ -61,7 +62,7 @@ What **Actions Setup** does:
 
 Instant fuzzy search in C# handles exact/prefix matches, Damerau–Levenshtein typos, multi-token abbreviations, keyboard-layout recovery, and negation guards. When a query has at least 4 characters and no strong lexical match (`Score < 0.88`), a local CPU MiniLM worker ranks intent candidates and merges them with lexical results (`Search.Merge`). Continuous typing updates roughly every 200 ms (or within 80 ms after a pause); stale responses are discarded.
 
-At runtime, Actions runs a background Python 3.14 process ([suggest.py](suggest.py)) over stdio JSON. It uses a MiniLM fine-tuned for these commands and a small built-in tokenizer, so it needs only `numpy` and `onnxruntime`. After 3 minutes of inactivity, the worker unloads automatically (**0 MB idle RAM in the tray**) and warms back up when the palette opens. The model is not in Git. See [setting up the model](ML.md#setting-up-the-model). Without Python or local model files, fuzzy search continues working on its own.
+At runtime, Actions runs a background Python 3.14 process ([suggest.py](suggest.py)) over stdio JSON. It uses a MiniLM fine-tuned for these commands and a small built-in tokenizer, so it needs only `numpy` and `onnxruntime`. After 3 minutes of inactivity, the worker unloads automatically (**0 MB idle RAM in the tray**) and warms back up when the palette opens. The model is not in Git. See [setting up the model](ML.md#setting-up-the-model). Setup includes its own Python. A build from source uses an installed Python 3.14 with `numpy`. Without Python or local model files, fuzzy search continues working on its own.
 
 ## Verification
 

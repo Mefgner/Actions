@@ -29,6 +29,7 @@ internal sealed class LocalModel : IDisposable
         var relative = Path.Combine("Python", "pythoncore-3.14-64", "python.exe");
         string[] candidates =
         [
+            Path.Combine(AppContext.BaseDirectory, "python", "python.exe"), // Setup installs its own
             Path.Combine(local, relative),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "Local", relative),
             Path.Combine(local, "Microsoft", "WindowsApps", "python.exe")

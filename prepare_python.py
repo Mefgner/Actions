@@ -1,0 +1,72 @@
+"""Prepare the private Python that Setup installs for the intent worker.
+
+python prepare_python.py
+
+Downloads pinned official files, checks their hashes and writes .python/, which build-installer.ps1 packages.
+The worker then needs neither Python nor the Visual C++ runtime on the user's computer.
+"""
+import hashlib
+import shutil
+import urllib.request
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE / ".python"
+CACHE = OUT / "downloads"
+
+# Hashes published by python.org and PyPI. NumPy and Python must match the cp314 build of onnxruntime.
+PYTHON = ("https://www.python.org/ftp/python/3.14.7/python-3.14.7-embed-amd64.zip",
+          "d297e5ff019966817ad8502465176139f2d3d840fa4ed84b13bed399a6ab1f15")
+NUMPY = ("https://files.pythonhosted.org/packages/a4/73/d2c08231e4fde7e415501fd02c715d96e98599b2d8384445933944152984/"
+         "numpy-2.5.3-cp314-cp314-win_amd64.whl",
+         "2c25dfa72943e4336ddb6b0ee4277b47a0c85bede0807530ec68103bf58e2c10")
+MSVC = ("https://files.pythonhosted.org/packages/57/99/0571bb13baed5596b7b941254a51ed1bb70fa81e6f8d2bac25b104a84aa3/"
+        "msvc_runtime-14.51.36231-cp314-cp314-win_amd64.whl",
+        "55a017355394fa78f87dbab6967cf2131398671ca0a77f8c97dadfc6c6f3de38")
+
+# onnxruntime needs MSVCP140, which neither Windows nor Python includes. All four come from one version.
+MSVC_DLLS = {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll"}
+UNUSED_FOLDERS = {"tests", "f2py", "include"}
+UNUSED_FILES = {".pyi", ".lib", ".h", ".a", ".pyc"}
+
+
+def fetch(source):
+    url, expected = source
+    path = CACHE / url.rsplit("/", 1)[1]
+    if not path.exists():
+        print(f"Downloading {path.name}")
+        with urllib.request.urlopen(url, timeout=60) as reply:
+            path.write_bytes(reply.read())
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        path.unlink()
+        raise SystemExit(f"Wrong hash: {path.name}. The file was removed.")
+    return zipfile.ZipFile(path)
+
+
+def main():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    runtime, lib = OUT / "runtime", OUT / "lib"
+    for folder in (runtime, lib):
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+
+    with fetch(PYTHON) as archive:
+        archive.extractall(runtime)
+    with fetch(MSVC) as archive:
+        found = {Path(name).name.lower(): name for name in archive.namelist()}
+        for name in MSVC_DLLS:
+            (runtime / name).write_bytes(archive.read(found[name]))
+    with fetch(NUMPY) as archive:
+        for name in archive.namelist():
+            path = Path(name)
+            if not name.endswith("/") and not UNUSED_FOLDERS & set(path.parts[:-1]) and path.suffix not in UNUSED_FILES:
+                archive.extract(name, lib)
+
+    for folder in (runtime, lib):
+        size = sum(file.stat().st_size for file in folder.rglob("*") if file.is_file())
+        print(f"{folder.relative_to(HERE)}: {size / 1e6:.0f} MB")
+
+
+if __name__ == "__main__":
+    main()

@@ -2,6 +2,15 @@
 
 [Project log](README.md) · [Architecture](../Architecture.md) · [Contributor guide](../ADDING_FEATURES.md)
 
+## 2026-12-22 · Setup brings its own Python
+
+**Accepted and implemented** in Setup 0.4.1. The package contains the official embeddable Python 3.14.7, NumPy 2.5.3 and the Microsoft Visual C++ libraries that ONNX Runtime needs.
+
+- **Reason.** On a computer without Python the language model stayed silent and gave no error, so friends would not have seen it work.
+- **Consequence.** The installer grew from 59 to 81 MB, and 171 MB unpacked. The app prefers this Python over an installed one. [prepare_python.py](../prepare_python.py) pins versions and hashes.
+- **Verified.** With `PATH` reduced to Windows, the worker answered from a folder with a Cyrillic name, and every library came from the package or Windows. A computer without Python is untested.
+- **Still needed.** Actions and Setup need the .NET 10 Desktop Runtime.
+
 ## 2026-12-22 · Portable Core
 
 **Accepted and implemented.** Search, the catalog, languages, inline tools, history and settings now live in the `Actions.Core` project. It targets plain .NET and cannot reference the app. This replaces the earlier position that no migration was planned. The user left the details to the implementer.

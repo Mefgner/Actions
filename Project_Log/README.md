@@ -8,6 +8,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-22 · Implemented.** [Setup brings its own Python](architecture.md#2026-12-22--setup-brings-its-own-python), so the language model works without installing anything else but .NET.
 - **2026-12-22 · Implemented.** [Harmless functions apply at once](product.md#2026-12-22--harmless-functions-apply-at-once), such as volume.
 - **2026-12-22 · Implemented.** [Steady list with visible actions](product.md#2026-12-22--steady-list-with-visible-actions) and file search by name, with Recent, Frequent and Pinned on Home. Flowing cards were rejected. Tried live and packaged in Setup 0.4.0.
 - **2026-12-22 · Accepted.** [Question the interaction first](product.md#2026-12-22--question-the-interaction-first): is typing the fastest way, and does it fit a palette?
