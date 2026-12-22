@@ -31,6 +31,8 @@ MSVC = ("https://files.pythonhosted.org/packages/57/99/0571bb13baed5596b7b941254
 
 # onnxruntime needs MSVCP140, which neither Windows nor Python includes. All four come from one version.
 MSVC_DLLS = {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll"}
+# Whisper runs as its own program, so a voice package keeps a set beside it. ggml also needs OpenMP.
+VOICE_DLLS = {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll"}
 UNUSED_FOLDERS = {"tests", "f2py", "include"}
 UNUSED_FILES = {".pyi", ".lib", ".h", ".a", ".pyc"}
 
@@ -50,8 +52,8 @@ def fetch(source):
 
 def main():
     CACHE.mkdir(parents=True, exist_ok=True)
-    runtime, lib = OUT / "runtime", OUT / "lib"
-    for folder in (runtime, lib):
+    runtime, lib, voice = OUT / "runtime", OUT / "lib", OUT / "voice"
+    for folder in (runtime, lib, voice):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
 
@@ -59,9 +61,10 @@ def main():
         archive.extractall(runtime)
     with fetch(MSVC) as archive:
         found = {Path(name).name.lower(): name for name in archive.namelist()}
-        for name in MSVC_DLLS:
-            (runtime / name).write_bytes(archive.read(found[name]))
-        (runtime / "LICENSE-msvc.txt").write_bytes(archive.read(found["license"]))
+        for folder, names in ((runtime, MSVC_DLLS), (voice, VOICE_DLLS)):
+            for name in names:
+                (folder / name).write_bytes(archive.read(found[name]))
+            (folder / "LICENSE-msvc.txt").write_bytes(archive.read(found["license"]))
     for package in (NUMPY, ONNX):
         with fetch(package) as archive:
             for name in archive.namelist():
@@ -69,7 +72,7 @@ def main():
                 if not name.endswith("/") and not UNUSED_FOLDERS & set(path.parts[:-1]) and path.suffix not in UNUSED_FILES:
                     archive.extract(name, lib)
 
-    for folder in (runtime, lib):
+    for folder in (runtime, lib, voice):
         size = sum(file.stat().st_size for file in folder.rglob("*") if file.is_file())
         print(f"{folder.relative_to(HERE)}: {size / 1e6:.0f} MB")
 

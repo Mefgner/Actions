@@ -95,6 +95,10 @@ if ($WithVoice) {
         Copy-Item (Join-Path $voiceSrc 'ggml-cpu-*.dll') $stageVoice
         $baseModel = Join-Path $voiceSrc 'ggml-base-q5_1.bin'
         if (Test-Path $baseModel) { Copy-Item $baseModel $stageVoice }
+        # Without these Whisper does not start on a computer that lacks the Visual C++ runtime.
+        $voiceRuntime = Join-Path $root '.python\voice'
+        if (-not (Test-Path $voiceRuntime)) { throw "Missing $voiceRuntime. Run: python prepare_python.py" }
+        Copy-Item (Join-Path $voiceRuntime '*') $stageVoice
     }
 }
 
