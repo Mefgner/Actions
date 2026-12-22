@@ -8,6 +8,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-22 · Accepted.** [Question the interaction first](product.md#2026-12-22--question-the-interaction-first): is typing the fastest way, and does it fit a palette?
 - **2026-12-22 · Accepted.** [Fine-tuned intent model](models.md#2026-12-22--fine-tuned-intent-model). Tried live and packaged in Setup 0.3.0.
 - **2026-12-22 · Implemented.** Search finds [app names with digits and transliterated names](models.md#2026-12-22--names-with-digits-and-transliterated-names).
 - **2026-12-22 · Implemented.** [Portable Core](architecture.md#2026-12-22--portable-core) and a [generated module map](architecture.md#2026-12-22--module-contracts-and-generated-map).

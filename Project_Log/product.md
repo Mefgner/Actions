@@ -2,6 +2,13 @@
 
 [Project log](README.md) · [Current behavior](../UX.md) · [Visual specification](../UI.md)
 
+## 2026-12-22 · Question the interaction first
+
+**Accepted.** Every command must first pass one test: is typing the most convenient and fastest way, and does it fit a palette? The [brief](../ABSTRACT.md) holds the rule.
+
+- **Reason.** To change the volume, the user scrolls the wheel over the tray icon without opening anything. None of their first 22 requests asked for volume.
+- **Consequence.** Existing volume and lock commands stay, but improving them is not a goal. Do not judge the product or a model by them. Ask this before considering a model for a new command.
+
 ## 2026-12-22 · File sets by description
 
 **Deferred · Good idea, not now.** The user types something like "my files for the PAD exam prep", gets the matching documents as one group, and drags the whole group into another app, such as an AI chat. Expanding the group gives actions on single files.
