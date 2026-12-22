@@ -2,6 +2,13 @@
 
 [Project log](README.md) · [Current behavior](../UX.md) · [Visual specification](../UI.md)
 
+## 2026-12-22 · File sets by description
+
+**Deferred · Good idea, not now.** The user types something like "my files for the PAD exam prep", gets the matching documents as one group, and drags the whole group into another app, such as an AI chat. Expanding the group gives actions on single files.
+
+- **Reason.** The user sees finding and dragging files as the strongest use of the palette, but expects too much design and tuning for now.
+- **Consequence.** Do not start it. Smaller steps are in the [open questions](../OPEN_QUESTIONS.md).
+
 ## 2026-12-22 · Three ways to record
 
 **Accepted and implemented.** Voice input starts automatically when the palette opens, by a press to start and another to finish, or by holding while speaking. `Ctrl + M` and the Voice pill serve both manual modes. See [current behavior](../UX.md).
