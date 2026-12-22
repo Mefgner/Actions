@@ -8,9 +8,9 @@ using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
 namespace ActionsSetup;
@@ -30,10 +30,11 @@ internal sealed record InstallOptions(
     VoiceModelChoice VoiceModel,
     bool AutoListen);
 
+/// <summary>Unpacks Actions and registers it for the current user. Runs on .NET Framework 4.8, which Windows includes.</summary>
 internal static class InstallerEngine
 {
     public const string AppName = "Actions";
-    public const string AppVersion = "0.4.1";
+    public const string AppVersion = "0.4.2";
     const string QuitSignalName = @"Local\Actions.Palette.Quit.1";
     const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Actions";
@@ -150,10 +151,10 @@ internal static class InstallerEngine
     public static async Task InstallAsync(InstallOptions options, Action<string> report, CancellationToken token = default)
     {
         report("Stopping any running instance...");
-        StopRunningActions(options.InstallDir);
+        await Task.Run(() => StopRunningActions(options.InstallDir), token);
 
         report("Extracting Actions files...");
-        ExtractPayloadTo(options.InstallDir, options.VoiceModel);
+        await Task.Run(() => ExtractPayloadTo(options.InstallDir, options.VoiceModel), token);
 
         var exePath = InstalledExePath(options.InstallDir);
         if (!File.Exists(exePath))
@@ -228,16 +229,16 @@ internal static class InstallerEngine
         resp.EnsureSuccessStatusCode();
         long? total = resp.Content.Headers.ContentLength;
 
-        await using (var src = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
-        await using (var dst = File.Create(temp))
+        using (var src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+        using (var dst = File.Create(temp))
         {
             var buf = new byte[65536];
             long readTotal = 0;
             long lastReported = 0;
             int read;
-            while ((read = await src.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
+            while ((read = await src.ReadAsync(buf, 0, buf.Length, token).ConfigureAwait(false)) > 0)
             {
-                await dst.WriteAsync(buf.AsMemory(0, read), token).ConfigureAwait(false);
+                await dst.WriteAsync(buf, 0, read, token).ConfigureAwait(false);
                 readTotal += read;
                 if (readTotal - lastReported >= 512 * 1024 || (total != null && readTotal == total))
                 {
@@ -254,7 +255,8 @@ internal static class InstallerEngine
                 }
             }
         }
-        File.Move(temp, destination, overwrite: true);
+        File.Delete(destination);
+        File.Move(temp, destination);
     }
 
     static void SaveUserSettings(Dictionary<string, string> updates)
@@ -265,23 +267,20 @@ internal static class InstallerEngine
             if (string.IsNullOrWhiteSpace(appData)) return;
             var path = Path.Combine(appData, AppName, "settings.json");
             var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var json = new JavaScriptSerializer();
             if (File.Exists(path))
             {
                 try
                 {
-                    using var doc = JsonDocument.Parse(File.ReadAllText(path));
-                    foreach (var prop in doc.RootElement.EnumerateObject())
-                    {
-                        if (prop.Value.ValueKind == JsonValueKind.String && prop.Value.GetString() is string s)
-                            values[prop.Name] = s;
-                    }
+                    foreach (var saved in json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path)))
+                        if (saved.Value is string text) values[saved.Key] = text;
                 }
-                catch (JsonException) { }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
             }
-            foreach (var (k, v) in updates)
-                values[k] = v;
+            foreach (var update in updates)
+                values[update.Key] = update.Value;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(values));
+            File.WriteAllText(path, json.Serialize(values));
         }
         catch { }
     }
@@ -328,7 +327,11 @@ internal static class InstallerEngine
                 {
                     if (!proc.WaitForExit(1500))
                     {
-                        proc.Kill(entireProcessTree: true);
+                        // The language model runs as a child process and keeps files open.
+                        Process.Start(new ProcessStartInfo("taskkill.exe", $"/PID {proc.Id} /T /F")
+                        {
+                            UseShellExecute = false, CreateNoWindow = true
+                        })?.WaitForExit(3000);
                         proc.WaitForExit(1500);
                     }
                 }

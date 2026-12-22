@@ -29,25 +29,23 @@ try {
     Copy-Item $nugetCfg (Join-Path $env:APPDATA 'NuGet\NuGet.Config') -Force
 }
 
-Write-Host '[1/4] Building Actions (Release)...'
-dotnet build .\Actions.csproj -c Release "-p:Voice=$($WithVoice.IsPresent.ToString().ToLower())" -p:RestoreConfigFile="$nugetCfg"
+$dist = Join-Path $root 'dist'
+$appOut = Join-Path $dist 'publish'
+$packagingCfg = Join-Path $root 'Installer\NuGet.Config'
+
+Write-Host '[1/4] Building Actions (Release) with its own .NET...'
+if (Test-Path $appOut) { Remove-Item $appOut -Recurse -Force }
+dotnet publish .\Actions.csproj -c Release -r win-x64 --self-contained true "-p:Voice=$($WithVoice.IsPresent.ToString().ToLower())" -p:SatelliteResourceLanguages=en -p:DebugType=none -p:RestoreConfigFile="$packagingCfg" -o $appOut
 if ($LASTEXITCODE -ne 0) { throw "Actions build failed ($LASTEXITCODE)" }
 
-$appOut = Join-Path $root 'bin\Release\net10.0-windows'
-$stage = Join-Path $root 'dist\stage'
-$dist = Join-Path $root 'dist'
+$stage = Join-Path $dist 'stage'
 $payloadZip = Join-Path $root 'Installer\payload.zip'
 
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
 Write-Host '[2/4] Staging app files and language overlays...'
-Copy-Item (Join-Path $appOut 'Actions.exe') $stage
-Copy-Item (Join-Path $appOut 'Actions.dll') $stage
-Copy-Item (Join-Path $appOut 'Actions.Core.dll') $stage
-Copy-Item (Join-Path $appOut 'Actions.deps.json') $stage
-Copy-Item (Join-Path $appOut 'Actions.runtimeconfig.json') $stage
-Copy-Item (Join-Path $root 'locales') (Join-Path $stage 'locales') -Recurse -Force
+Copy-Item (Join-Path $appOut '*') $stage -Recurse -Force
 
 if (-not $SkipModel) {
     Write-Host '[2b/4] Staging intent model, ONNX runtime and Python...'
@@ -101,10 +99,10 @@ Write-Host "      payload.zip: $zipMB MB"
 Write-Host '[4/4] Building ActionsSetup...'
 $setupOut = Join-Path $dist 'ActionsSetup'
 if (Test-Path $setupOut) { Remove-Item $setupOut -Recurse -Force }
-dotnet build .\Installer\ActionsSetup.csproj -c Release -p:RestoreConfigFile="$nugetCfg" -o $setupOut
+dotnet build .\Installer\ActionsSetup.csproj -c Release -p:RestoreConfigFile="$packagingCfg" -o $setupOut
 if ($LASTEXITCODE -ne 0) { throw "ActionsSetup build failed ($LASTEXITCODE)" }
 
-Remove-Item $stage -Recurse -Force
+Remove-Item $stage, $appOut -Recurse -Force
 Remove-Item $payloadZip -Force -ErrorAction SilentlyContinue
 
 $exePath = Join-Path $setupOut 'ActionsSetup.exe'

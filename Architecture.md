@@ -28,6 +28,6 @@ Each module describes itself above its main type. `<summary>` says what it is fo
 ## Outside the C# app
 
 - [suggest.py](suggest.py) serves the fine-tuned intent model from `.model/intent/`, which [prepare_model.py](prepare_model.py) writes. The installer packages both. See [ML](ML.md).
-- [Installer/](Installer/ActionsSetup.csproj) and [build-installer.ps1](build-installer.ps1) produce the per-user `ActionsSetup.exe`. A new assembly must be added to the staging step of the script.
+- [Installer/](Installer/ActionsSetup.csproj) and [build-installer.ps1](build-installer.ps1) produce the per-user `ActionsSetup.exe`. The script publishes Actions with its own .NET. Setup targets .NET Framework 4.8, so newer .NET APIs do not compile there.
 - Voice input sits in `*.Voice.cs`, `VoiceCapture.cs`, `VoiceDiagnostics.cs` and `LocalWhisper.cs`. `Actions.csproj` leaves them out by default, and partial methods connect them when present.
 - Settings, pins and history live in `%LocalAppData%\Actions`.

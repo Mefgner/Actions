@@ -2,6 +2,14 @@
 
 [Project log](README.md) · [Architecture](../Architecture.md) · [Contributor guide](../ADDING_FEATURES.md)
 
+## 2026-12-22 · Setup is one file with .NET inside
+
+**Accepted and implemented** in Setup 0.4.2. Actions ships with its own .NET 10. Setup itself runs on .NET Framework 4.8, which Windows 10 and 11 include, so the runtime is packed once and `ActionsSetup.exe` needs nothing beside it.
+
+- **Reason.** Friends had to install the .NET 10 Desktop Runtime before even Setup would open.
+- **Consequence.** The file is 145 MB, and 325 MB unpacked. Windows no longer updates this .NET, so security fixes arrive only with a new Setup. Packaging downloads the runtime from nuget.org. The app still has no NuGet packages.
+- **Verified.** The unpacked app passed its checks with every .NET library from the package. A real update and a computer without .NET are untested.
+
 ## 2026-12-22 · Setup brings its own Python
 
 **Accepted and implemented** in Setup 0.4.1. The package contains the official embeddable Python 3.14.7, NumPy 2.5.3 and the Microsoft Visual C++ libraries that ONNX Runtime needs.
@@ -9,7 +17,6 @@
 - **Reason.** On a computer without Python the language model stayed silent and gave no error, so friends would not have seen it work.
 - **Consequence.** The installer grew from 59 to 81 MB, and 171 MB unpacked. The app prefers this Python over an installed one. [prepare_python.py](../prepare_python.py) pins versions and hashes.
 - **Verified.** With `PATH` reduced to Windows, the worker answered from a folder with a Cyrillic name, and every library came from the package or Windows. A computer without Python is untested.
-- **Still needed.** Actions and Setup need the .NET 10 Desktop Runtime.
 
 ## 2026-12-22 · Portable Core
 

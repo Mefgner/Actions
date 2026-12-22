@@ -33,6 +33,8 @@ powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 .\dist\ActionsSetup\ActionsSetup.exe
 ```
 
+`ActionsSetup.exe` is a single file for Windows 10 and 11. It contains .NET and Python, so nothing else has to be installed.
+
 What **Actions Setup** does:
 - Installs Actions, all `locales/*.json` overlays, and the compact local ML worker with its own Python into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
 - Offers offline voice input only in a package built with `-WithVoice`. The default app and package [leave it out](Project_Log/models.md#2026-12-22--voice-input-left-out-of-the-build).
