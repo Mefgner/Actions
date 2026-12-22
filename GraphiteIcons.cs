@@ -21,6 +21,7 @@ internal static class GraphiteIcons
         ["Search"] = Icon("M2,10 A8,8 0 1 1 18,10 A8,8 0 1 1 2,10 M16,16 L22,22"),
         ["Open"] = Icon("M4,20 L20,4 M6,4 H20 V18"),
         ["Copy"] = Icon("M8,8 H21 V21 H8 Z M4,16 H3 V3 H16 V4"),
+        ["Pin"] = Icon("M8,3 H16 L15,5 V11 L18,15 H6 L9,11 V5 Z M12,15 V21"),
         ["AppTile"] = Icon("M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z")
     };
 

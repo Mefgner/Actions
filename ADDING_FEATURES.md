@@ -29,8 +29,8 @@ Look up a module in the generated [module map](MODULES.md), then read the `<rema
 
 1. **Reply in the user's language.** Keep code and docs in English, but never switch your chat responses to English when the user communicates in another language.
 2. **English core, non-English in `locales/*.json` only.** Never hardcode non-English strings inside `.cs`, `.xaml`, or `.py`.
-3. **No auto-execution.** Require Enter, a row click or a file menu choice. Describe the effect in `ActionSpec.Effect` and localize it via `actions.<id>.effect`.
-4. **Max 3 results; clean empty state.** Return at most 3 items. Irrelevant queries and negations (`not ...`, `close ...`, `не ...`) must return an empty list.
+3. **No auto-execution.** Require Enter, a row click or a menu choice. The only exception is a harmless value that follows its slider, such as volume. Describe the effect in `ActionSpec.Effect` and localize it via `actions.<id>.effect`.
+4. **Max 3 commands and programs, then max 5 files; clean empty state.** Irrelevant queries and negations (`not ...`, `close ...`, `не ...`) must return an empty list.
 5. **Correct focus restoration.**
    - Launches a window/app/folder/settings → `RestoreFocus: false`.
    - Applies a background setting (audio, brightness, clipboard) → `RestoreFocus: true`.

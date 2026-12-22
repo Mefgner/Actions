@@ -5,7 +5,8 @@ Builds Actions (Release) and packages a standalone Windows per-user installer in
 [CmdletBinding()]
 param(
     [switch]$SkipModel,
-    [switch]$SkipVoice
+    # Voice input is being reworked, so the default package has none.
+    [switch]$WithVoice
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,7 +30,7 @@ try {
 }
 
 Write-Host '[1/4] Building Actions (Release)...'
-dotnet build .\Actions.csproj -c Release -p:RestoreConfigFile="$nugetCfg"
+dotnet build .\Actions.csproj -c Release "-p:Voice=$($WithVoice.IsPresent.ToString().ToLower())" -p:RestoreConfigFile="$nugetCfg"
 if ($LASTEXITCODE -ne 0) { throw "Actions build failed ($LASTEXITCODE)" }
 
 $appOut = Join-Path $root 'bin\Release\net10.0-windows'
@@ -67,7 +68,7 @@ if (-not $SkipModel) {
     Copy-Item $ortLib (Join-Path $stageLib 'onnxruntime') -Recurse -Force
 }
 
-if (-not $SkipVoice) {
+if ($WithVoice) {
     $voiceSrc = Join-Path $root '.voice'
     if (Test-Path (Join-Path $voiceSrc 'whisper-server.exe')) {
         Write-Host '[2c/4] Staging offline Whisper engine and default Base model...'

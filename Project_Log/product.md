@@ -2,6 +2,36 @@
 
 [Project log](README.md) · [Current behavior](../UX.md) · [Visual specification](../UI.md)
 
+## 2026-12-22 · Harmless functions apply at once
+
+**Accepted and implemented**. The user installed Setup 0.4.0 and reported that everything works. A change that destroys nothing and is easy to set back, such as volume, takes effect while the person moves the control. It has no confirmation and no rollback control on the card.
+
+- **Reason.** After trying the sketch, the user found confirming a volume change unnecessary.
+- **Consequence.** This replaces the inherited rule to adjust a relative volume before applying it. Typed or spoken text still waits for Enter, because `100` passes through `1` and `10`.
+- **Rejected.** A strip under the card with the previous version and a rollback button.
+
+## 2026-12-22 · Steady list with visible actions
+
+**Accepted and implemented**. The user installed Setup 0.4.0 and reported that everything works. One vertical list. Each row names what Enter will do. Opening a file shows it above a list of its actions.
+
+- **Reason.** Of two sketches, the user found the flowing one too liquid and unpleasant to use. The list gives a feeling of support.
+- **Consequence.** Motion only explains where a thing went. The layout, rows and input stay in place.
+- **Pin.** Confirmed: only inside an opened card, at its right edge. Rows and search results have none. `Ctrl + P` still works everywhere.
+- **Files.** Search by part of a name covers Windows Recent, Downloads, the desktop and Documents. The last two were added during implementation, because the Recent list was empty on the user's PC.
+- **Verified.** Automated checks and all 142 search scenarios pass. A scan of 215 real files took about 30 ms and a search under 2 ms.
+- **Rejected.** A card grid, and one card that morphs from state to state. Do not bring them back as a mix.
+
+## 2026-12-22 · One field, one card
+
+**Layout superseded the same day by the steady list above.** These parts still hold:
+
+- **Idea.** Files, system functions and programs live in one place. The person starts from a name or a wish, with no modes to learn.
+- **Home.** Recent, Frequent and Pinned, at the user's request. A proposal to drop categories was rejected.
+- **Files.** They must not disappear when typing starts. A change makes a new file, keeps the original and can be undone.
+- **Artwork.** Thumbnails and icons come from Windows Explorer and the programs, as today. Sketch drawings are placeholders.
+- **Unchanged.** Explicit execution, a preview before Enter and immediate typing during any motion.
+- **Open.** See [questions](../OPEN_QUESTIONS.md).
+
 ## 2026-12-22 · Question the interaction first
 
 **Accepted.** Every command must first pass one test: is typing the most convenient and fastest way, and does it fit a palette? The [brief](../ABSTRACT.md) holds the rule.
@@ -20,9 +50,9 @@
 
 **Accepted and implemented.** Voice input starts automatically when the palette opens, by a press to start and another to finish, or by holding while speaking. `Ctrl + M` and the Voice pill serve both manual modes. See [current behavior](../UX.md).
 
-- **Reason.** Automatic stop cuts phrases at pauses and is unreliable in noise. Manual modes let the user decide. They do not remove other voices or restore sounds lost to noise suppression.
+- **Reason.** Automatic stop cuts phrases at pauses and is unreliable in noise. Manual modes let the user decide.
 - **Consequence.** A second press finishes the recording. It used to discard it. During a manual recording `Enter` finishes instead of running the highlighted command.
-- **Verified.** Automated checks cover press, hold, takeover and cancellation. A real microphone capture ended 0.33 s after a manual stop. Keyboard and mouse use in the live window is untested.
+- **Verified.** Automated checks cover press, hold, takeover and cancellation. Keyboard and mouse use in the live window is untested.
 
 ## Milestones
 
@@ -36,7 +66,7 @@
 - Prioritize a recurring task that earns repeat use. Compare the whole experience with the user's usual shortcut, including what happens after dismissal.
 - Support double left Alt and a configurable shortcut, together or separately. Preserve normal Alt behavior and leave Win + Space to Windows for layout switching. Avoid low-level keyboard hooks.
 - Require explicit execution through Enter, a command click or a file menu choice. Show brief feedback after copying and return focus to the previous task when appropriate.
-- Use one volume action for absolute and relative changes. Preview the target. For relative or unspecified values, enter adjustment mode before applying. An explicit absolute value can be applied immediately.
-- Give pins priority on Home, fill remaining rows by frequency and recency, and keep query recall separate. Preview file actions before execution.
+- Use one volume action for absolute and relative changes. Preview the target. Its old adjustment step was [replaced](#2026-12-22--harmless-functions-apply-at-once).
+- Keep query recall separate from Home. Preview file actions before execution.
 - Adopt [Graphite](../UI.md) with an opaque interior, colorful previews, a stable row height and a single effect or shortcut footer. Keep text sharp by separating shadows from text rendering.
 - Consolidate shortcut, language, theme, search, startup and voice settings. Support live theme changes and the system preference.

@@ -127,28 +127,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="SectionLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource MutedText}"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-        <Style x:Key="Chevron" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Width" Value="28"/>
-            <Setter Property="Height" Value="27"/>
-            <Style.Triggers>
-                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".28"/></Trigger>
-            </Style.Triggers>
-        </Style>
-        <DataTemplate x:Key="FileName">
-            <Grid HorizontalAlignment="Left" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource PrimaryText}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition/><ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Stem}" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Grid.Column="1" Text="{Binding Suffix}"/>
-            </Grid>
-        </DataTemplate>
         <DataTemplate x:Key="TileArt">
             <Grid Width="34" Height="34">
                 <Border CornerRadius="7" x:Name="Fallback" Visibility="Collapsed" Background="{DynamicResource SurfaceBg}">
@@ -202,6 +180,26 @@
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+        <DataTemplate x:Key="RowArt">
+            <Grid Width="34" Height="34">
+                <Path x:Name="Glyph" Data="{Binding Glyph}" Stretch="Uniform" Stroke="{DynamicResource PrimaryText}" Width="20" Height="20"
+                      StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                <Image x:Name="Program" Source="{Binding AppIcon}" Width="28" Height="28" Stretch="Uniform"/>
+                <ContentControl x:Name="File" Content="{Binding Tile}" ContentTemplate="{StaticResource TileArt}" Focusable="False" Visibility="Collapsed"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding AppIcon}" Value="{x:Null}">
+                    <Setter TargetName="Program" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Art}" Value="Program">
+                    <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Art}" Value="File">
+                    <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="File" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </Window.Resources>
     <Grid Margin="22,16,22,28" x:Name="Frame" MouseMove="FrameMove">
         <!-- Keep the shadow inside the glass edge so the desktop remains visible through the rim. -->
@@ -240,17 +238,9 @@
                 <Path x:Name="Lens" Stroke="{DynamicResource PrimaryText}" StrokeThickness="1.8"
                       StrokeEndLineCap="Round" Margin="0,0,11,0" VerticalAlignment="Center"
                       Data="M15.5,8.5 A7,7 0 1 1 1.5,8.5 A7,7 0 1 1 15.5,8.5 M13.5,13.5 L19,19"/>
-                <Button x:Name="FileChip" Visibility="Collapsed" Click="ClearFileClick" MaxWidth="190" Margin="0,0,8,0">
-                    <Border Background="{DynamicResource FileChipBg}" Padding="4" BorderThickness="1" BorderBrush="{DynamicResource RuleColor}" CornerRadius="9">
-                        <DockPanel>
-                            <Viewbox x:Name="ChipImage" Width="25" Height="25" DockPanel.Dock="Left">
-                                <ContentControl x:Name="ChipArt" Width="34" Height="34" ContentTemplate="{StaticResource TileArt}"/>
-                            </Viewbox>
-                            <Path DockPanel.Dock="Right" Stroke="{DynamicResource SecondaryText}" StrokeThickness="1.4"
-                                  Margin="3,0,5,0" VerticalAlignment="Center" Data="M1,1 L9,9 M1,9 L9,1"/>
-                            <ContentPresenter x:Name="ChipTitle" ContentTemplate="{StaticResource FileName}" Margin="7,0" VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </Border>
+                <Button x:Name="BackButton" Visibility="Collapsed" Click="BackClick" Width="30" Height="36" Margin="-6,0,6,0">
+                    <Path Stroke="{DynamicResource PrimaryText}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M17,7 H1 M7,1 L1,7 7,13"/>
                 </Button>
                 <TextBlock Grid.Column="1" x:Name="Hint" Margin="2,0" FontSize="19"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedText}" IsHitTestVisible="False"/>
@@ -289,113 +279,68 @@
                 </StackPanel>
             </Grid>
             <Border x:Name="Rule" Height="1" Background="{DynamicResource RuleColor}"/>
-            <StackPanel x:Name="Shelf" Visibility="Collapsed" Margin="0,2,0,0">
-                <DockPanel Height="32" Margin="17,0,10,0">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" x:Name="ScrollButtons">
-                        <Button x:Name="ScrollBack" Click="ScrollFiles" Style="{StaticResource Chevron}">
-                            <Path Data="M16,1 L11,6 L16,11" Stroke="{DynamicResource PrimaryText}" StrokeLineJoin="Round" StrokeThickness="1.5"/>
-                        </Button>
-                        <Button x:Name="ScrollNext" Click="ScrollFiles" Style="{StaticResource Chevron}">
-                            <Path Data="M11,1 L16,6 L11,11" Stroke="{DynamicResource PrimaryText}" StrokeLineJoin="Round" StrokeThickness="1.5"/>
-                        </Button>
-                    </StackPanel>
-                    <TextBlock x:Name="ShelfLabel" Style="{StaticResource SectionLabel}"/>
-                </DockPanel>
-                <Grid x:Name="Rail" Height="50" ClipToBounds="True" Background="Transparent"
-                      PreviewMouseWheel="RailWheel" SizeChanged="RailSizeChanged" Margin="0,0,0,6">
-                    <Canvas Height="50">
-                        <Grid x:Name="RailTrack">
-                            <Grid.RenderTransform><TranslateTransform x:Name="RailTrackOffset"/></Grid.RenderTransform>
-                            <ItemsControl x:Name="Tiles" Margin="15,0,9,0" Focusable="False">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                      <Grid x:Name="Card" Width="202" Height="50" Margin="0,0,6,0" PreviewMouseRightButtonUp="FileRightClick">
-                                        <Button x:Name="Tile" Click="FileClick" ToolTip="{Binding FilePath}" AutomationProperties.Name="{Binding Name}"
-                                                PreviewMouseLeftButtonDown="FilePress" PreviewMouseMove="FileDrag">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border Background="Transparent"><ContentPresenter/></Border>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                            <Border x:Name="Outline" Margin="2" CornerRadius="10" Background="{DynamicResource QuietControl}"
-                                                    BorderBrush="Transparent" BorderThickness="1.5" Padding="7,0,9,0">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/><ColumnDefinition/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <ContentControl Width="34" Height="34" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{StaticResource TileArt}"/>
-                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,0,0">
-                                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FileName}" TextElement.FontWeight="Medium"/>
-                                                        <TextBlock x:Name="MetaText" Text="{Binding Meta}" FontSize="11.5" Margin="0,0,25,0" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedText}"/>
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Border>
-                                        </Button>
-                                        <Button x:Name="More" Visibility="Collapsed" Click="FileMore" HorizontalAlignment="Right"
-                                                VerticalAlignment="Bottom" Margin="0,0,6,4" Width="28" Height="21"
-                                                ToolTip="{Binding Tag, ElementName=Tiles}" AutomationProperties.Name="{Binding Tag, ElementName=Tiles}">
-                                            <Path HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="{DynamicResource PrimaryText}"
-                                                  StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                  Data="M2 2 h.1 M6.5 2 h.1 M11 2 h.1"/>
-                                        </Button>
-                                      </Grid>
-                                        <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding Meta}" Value="">
-                                                <Setter TargetName="MetaText" Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                            <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="More" Property="Visibility" Value="Visible"/>
-                                                <Setter TargetName="Outline" Property="Background" Value="{DynamicResource FileChipBg}"/>
-                                            </Trigger>
-                                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="True">
-                                                <Setter TargetName="Outline" Property="Background" Value="{DynamicResource FileChipBg}"/>
-                                            </DataTrigger>
-                                        </DataTemplate.Triggers>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <Border x:Name="TileFocusBar" Width="198" Height="46" Margin="0,2,0,0" CornerRadius="10"
-                                    HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{DynamicResource GraphiteAccent}"
-                                    BorderThickness="1.5" IsHitTestVisible="False" Visibility="Collapsed">
-                                <Border.RenderTransform><TranslateTransform x:Name="TileFocusOffset"/></Border.RenderTransform>
-                            </Border>
-                        </Grid>
-                    </Canvas>
-                    <!-- Anchor the fades to the viewport, independent of the translated track. -->
-                    <Border Background="{DynamicResource SurfaceBg}" IsHitTestVisible="False">
-                        <Border.OpacityMask>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                <GradientStop Offset="0" Color="Black"/>
-                                <GradientStop Offset=".01" Color="#BF000000"/>
-                                <GradientStop Offset=".035" Color="Transparent"/>
-                                <GradientStop Offset=".965" Color="Transparent"/>
-                                <GradientStop Offset=".99" Color="#BF000000"/>
-                                <GradientStop Offset="1" Color="Black"/>
-                            </LinearGradientBrush>
-                        </Border.OpacityMask>
-                    </Border>
-                </Grid>
+            <StackPanel x:Name="Categories" Orientation="Horizontal" Height="46" Margin="13,0">
+                <Button x:Name="RecentTab" Style="{StaticResource Pill}" Click="CategoryClick"/>
+                <Button x:Name="FrequentTab" Style="{StaticResource Pill}" Click="CategoryClick" Margin="2,0,0,0"/>
+                <Button x:Name="PinnedTab" Style="{StaticResource Pill}" Click="CategoryClick" Margin="2,0,0,0"/>
             </StackPanel>
-            <StackPanel x:Name="Categories" Orientation="Horizontal" Height="46" Margin="17,0">
-                <Button x:Name="PrimaryTab" Style="{StaticResource Pill}" Click="CategoryClick"/>
-                <Button x:Name="RecentTab" Style="{StaticResource Pill}" Click="CategoryClick" Margin="8,0,0,0"/>
-            </StackPanel>
-            <TextBlock x:Name="CommandsLabel" Margin="17,0" Height="40" Padding="0,10,0,0" Style="{StaticResource SectionLabel}"/>
+            <!-- The opened file or volume. The pin lives only here, never in a row. -->
+            <Grid x:Name="Hero" Visibility="Collapsed" Panel.ZIndex="1" Background="{DynamicResource SurfaceBg}">
+                <Grid.RenderTransform><TranslateTransform x:Name="HeroOffset"/></Grid.RenderTransform>
+                <Button x:Name="HeroBody" PreviewMouseLeftButtonDown="FilePress" PreviewMouseMove="FileDrag" Cursor="Arrow"
+                        ToolTip="{Binding Tile.FilePath}" AutomationProperties.Name="{Binding Item.Title}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="Transparent"><ContentPresenter/></Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <Grid Margin="20,14,56,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/><ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Viewbox Width="46" Height="46" Margin="0,0,14,0" VerticalAlignment="Center">
+                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource RowArt}" Focusable="False"/>
+                        </Viewbox>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock TextWrapping="Wrap" MaxHeight="68" TextTrimming="CharacterEllipsis" FontSize="17" FontWeight="Medium"
+                                       Foreground="{DynamicResource PrimaryText}"><Run Text="{Binding Stem, Mode=OneWay}"/><Run
+                                       Text="{Binding Suffix, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedText}"/></TextBlock>
+                            <TextBlock Text="{Binding Detail}" Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource MutedText}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <Button x:Name="PinButton" Click="PinClick" ToolTip="{Binding PinHint}" AutomationProperties.Name="{Binding PinHint}"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Width="32" Height="32" Margin="0,0,13,0">
+                    <Path x:Name="PinIcon" StrokeLineJoin="Round" StrokeThickness="1.35" Stroke="{DynamicResource SecondaryText}"
+                          Margin="7,0" Data="M5,1 H13 L11,3 V8 L15,12 H3 L7,8 V3 Z M9,12 V17">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource PrimaryText}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                </Button>
+                <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource RuleColor}"/>
+            </Grid>
             <Grid x:Name="RowsHost">
-                <TextBlock x:Name="EmptyRecent" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center"
-                           FontSize="13" Foreground="{DynamicResource MutedText}" TextWrapping="Wrap" Margin="18,0"/>
-                <Border x:Name="SelectionBar" Height="44" VerticalAlignment="Top" Background="{DynamicResource RowSelectedBg}" IsHitTestVisible="False">
-                    <Border.RenderTransform><TranslateTransform x:Name="SelectionOffset"/></Border.RenderTransform>
-                    <Border Height="14" Width="3" HorizontalAlignment="Left" Margin="7,0,0,0" Background="{DynamicResource GraphiteAccent}" CornerRadius="1.5"/>
-                </Border>
-                <ItemsControl x:Name="Results">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid x:Name="Line" Height="44">
-                                <Button Click="RowClick" MouseMove="RowMove" AutomationProperties.Name="{Binding Item.Title}">
+                <TextBlock x:Name="EmptyHome" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"
+                           FontSize="13" Foreground="{DynamicResource MutedText}" TextWrapping="Wrap" Margin="40,0"/>
+                <!-- Half a row stays visible at the edge to show that the list continues. -->
+                <ScrollViewer x:Name="RowsScroll" MaxHeight="308" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                  <Grid VerticalAlignment="Top">
+                    <Border x:Name="SelectionBar" VerticalAlignment="Top" Background="{DynamicResource RowSelectedBg}" IsHitTestVisible="False">
+                        <Border.RenderTransform><TranslateTransform x:Name="SelectionOffset"/></Border.RenderTransform>
+                        <Border Height="16" Width="3" HorizontalAlignment="Left" Margin="7,0,0,0" Background="{DynamicResource GraphiteAccent}" CornerRadius="1.5"/>
+                    </Border>
+                    <ItemsControl x:Name="Results" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Height="{Binding Height}" Click="RowClick" MouseMove="RowMove" AutomationProperties.Name="{Binding Item.Title}"
+                                        PreviewMouseLeftButtonDown="FilePress" PreviewMouseMove="FileDrag" PreviewMouseRightButtonUp="RowRightClick">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="Transparent"><ContentPresenter VerticalAlignment="Center"/></Border>
@@ -405,72 +350,47 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <Grid Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Center">
-                                            <Path x:Name="RowGlyph" Data="{Binding Glyph}" Stretch="Uniform" Stroke="{DynamicResource PrimaryText}" Width="18" Height="18"
-                                                  StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
-                                            <Image x:Name="RowAppIcon" Source="{Binding AppIcon}" Width="20" Height="20" Stretch="Uniform"/>
-                                        </Grid>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                                            <TextBlock Text="{Binding Item.Title}" Foreground="{DynamicResource PrimaryText}" FontWeight="Medium" FontSize="14" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock x:Name="SubtitleText" Text="{Binding Item.Subtitle}" Foreground="{DynamicResource MutedText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource RowArt}" Focusable="False" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                                            <Grid HorizontalAlignment="Left" TextElement.FontSize="14">
+                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Stem}" Foreground="{DynamicResource PrimaryText}" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Suffix}" Foreground="{DynamicResource MutedText}"/>
+                                            </Grid>
+                                            <TextBlock x:Name="DetailText" Text="{Binding Detail}" Margin="0,1,0,0" Foreground="{DynamicResource MutedText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" x:Name="Detail" MaxWidth="162">
-                                            <TextBlock x:Name="Kind" Text="{Binding Item.Kind}" Foreground="{DynamicResource MutedText}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                            <StackPanel x:Name="Action" Orientation="Horizontal" Visibility="Collapsed">
-                                                <TextBlock Text="{Binding Verb}" MaxWidth="123" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                                <Path Stroke="{DynamicResource SecondaryText}" StrokeThickness="1.4" StrokeLineJoin="Round"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"
-                                                      Margin="0,0,3,0" Data="M12,0 V6 H1 M5,2 L1,6 5,10"/>
-                                            </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock x:Name="VerbText" Text="{Binding Verb}" MaxWidth="150" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedText}" FontSize="13" VerticalAlignment="Center"/>
+                                            <Path x:Name="EnterGlyph" Stroke="{DynamicResource SecondaryText}" StrokeThickness="1.4" StrokeLineJoin="Round" Visibility="Hidden"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"
+                                                  Margin="8,0,1,0" Data="M12,0 V6 H1 M5,2 L1,6 5,10"/>
                                         </StackPanel>
                                     </Grid>
                                 </Button>
-                                <Button x:Name="PinButton" Click="PinClick" ToolTip="{Binding PinHint}" AutomationProperties.Name="{Binding PinHint}"
-                                        HorizontalAlignment="Right" Width="32" Height="32" Margin="0,0,11,0" Visibility="Collapsed">
-                                    <Path x:Name="PinIcon" Stroke="{DynamicResource SecondaryText}" StrokeLineJoin="Round" StrokeThickness="1.35"
-                                          Margin="8,0" Data="M5,1 H13 L11,3 V8 L15,12 H3 L7,8 V3 Z M9,12 V17"/>
-                                </Button>
-                            </Grid>
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding AppIcon}" Value="{x:Null}">
-                                    <Setter TargetName="RowAppIcon" Property="Visibility" Value="Collapsed"/>
-                                    <Setter TargetName="RowGlyph" Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Item.Subtitle}" Value="{x:Null}">
-                                    <Setter TargetName="SubtitleText" Property="Visibility" Value="Collapsed"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Selected}" Value="True">
-                                    <Setter TargetName="Kind" Property="Visibility" Value="Collapsed"/>
-                                    <Setter TargetName="Action" Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                                <MultiDataTrigger>
-                                    <MultiDataTrigger.Conditions>
-                                        <Condition Binding="{Binding CanPin}" Value="True"/>
-                                        <Condition Binding="{Binding IsMouseOver, ElementName=Line}" Value="True"/>
-                                    </MultiDataTrigger.Conditions>
-                                    <Setter TargetName="PinButton" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="Detail" Property="Margin" Value="0,0,31,0"/>
-                                </MultiDataTrigger>
-                                <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                    <Setter TargetName="PinIcon" Property="Fill" Value="{DynamicResource PrimaryText}"/>
-                                    <Setter TargetName="PinButton" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="Detail" Property="Margin" Value="0,0,31,0"/>
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Detail}" Value="{x:Null}">
+                                        <Setter TargetName="DetailText" Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Selected}" Value="True">
+                                        <Setter TargetName="VerbText" Property="Foreground" Value="{DynamicResource PrimaryText}"/>
+                                        <Setter TargetName="VerbText" Property="FontWeight" Value="SemiBold"/>
+                                        <Setter TargetName="EnterGlyph" Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Grid>
+                </ScrollViewer>
             </Grid>
-            <Border x:Name="Editor" Margin="9,0,9,10" Padding="10,4" CornerRadius="11" BorderThickness="1"
-                    BorderBrush="Transparent" Background="Transparent" Visibility="Collapsed">
+            <Border x:Name="Editor" Margin="20,10,18,10" Visibility="Collapsed">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="EditHint" MinWidth="78" Text="Tab  ·  ← →" FontSize="12.5" Foreground="{DynamicResource MutedText}" VerticalAlignment="Center"/>
-                    <Slider Grid.Column="1" x:Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
-                            IsMoveToPointEnabled="True" Focusable="False" Margin="14,0,12,0" Height="32"
-                            AutomationProperties.Name="Volume" ValueChanged="VolumeChanged" PreviewMouseLeftButtonDown="StartAdjusting">
+                    <Slider x:Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                            IsMoveToPointEnabled="True" Focusable="False" Margin="0,0,12,0" Height="32"
+                            AutomationProperties.Name="Volume" ValueChanged="VolumeChanged">
                         <Slider.Template>
                             <ControlTemplate TargetType="Slider">
                                 <Grid Background="Transparent">
@@ -499,7 +419,7 @@
                             </ControlTemplate>
                         </Slider.Template>
                     </Slider>
-                    <TextBlock x:Name="Level" Grid.Column="2" Width="54" TextAlignment="Right" FontWeight="SemiBold"
+                    <TextBlock x:Name="Level" Grid.Column="1" Width="54" TextAlignment="Right" FontWeight="SemiBold"
                                Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
                 </Grid>
             </Border>

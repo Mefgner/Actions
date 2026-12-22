@@ -122,7 +122,7 @@
                 <StackPanel>
                     <TextBlock Text="Voice Input (Offline Whisper)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,8"/>
                     <CheckBox x:Name="AutoListenBox" Content="Auto-listen when Actions opens" Margin="0,0,0,10"
-                              Foreground="{DynamicResource PrimaryText}" Checked="AutoListenChanged" Unchecked="AutoListenChanged"/>
+                              Foreground="{DynamicResource PrimaryText}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="130"/>
@@ -137,17 +137,17 @@
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Text="Microphone" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
-                        <ComboBox Grid.Row="0" Grid.Column="1" x:Name="MicBox" Padding="8,5" SelectionChanged="MicChanged"/>
+                        <ComboBox Grid.Row="0" Grid.Column="1" x:Name="MicBox" Padding="8,5"/>
 
                         <Button Grid.Row="2" x:Name="TestMicBtn" Content="Test Mic" Style="{StaticResource SmallButton}"
-                                HorizontalAlignment="Left" Click="TestMicClick"/>
+                                HorizontalAlignment="Left"/>
                         <Grid Grid.Row="2" Grid.Column="1" x:Name="MicMeterHost" Height="8" VerticalAlignment="Center">
                             <Border Background="{DynamicResource SliderTrackBg}" CornerRadius="4"/>
                             <Border x:Name="MicMeterFill" Width="0" HorizontalAlignment="Left" CornerRadius="4" Background="#6744EB"/>
                         </Grid>
 
                         <TextBlock x:Name="VoiceModelLabel" Grid.Row="4" Text="Whisper Model" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
-                        <ComboBox Grid.Row="4" Grid.Column="1" x:Name="VoiceModelBox" Padding="8,5" SelectionChanged="VoiceModelChanged"/>
+                        <ComboBox Grid.Row="4" Grid.Column="1" x:Name="VoiceModelBox" Padding="8,5"/>
                     </Grid>
                 </StackPanel>
             </Border>

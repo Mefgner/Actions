@@ -8,50 +8,88 @@ namespace Actions;
 
 internal sealed record UsageEntry(int Count, long LastUtcSeconds, long Sequence = 0);
 
-/// <summary>Ranks home suggestions by use, keeps pins and recalls recent queries.</summary>
+/// <summary>Fills Recent, Frequent and Pinned with commands, programs and files, and recalls recent queries.</summary>
 /// <remarks>
+/// Keys in history.json and pins.json: a command name, "app:" with a shortcut path, or "file:" with a file path.
 /// Checks must call ClearInMemoryForTest first. Otherwise they write to the user's real history.
 /// </remarks>
 internal static class UsageHistory
 {
+    internal const int HomeRows = 5;
+    const int MaxPins = 30;
+    const int MaxEntries = 300;
+    const string AppKey = "app:", FileKey = "file:";
+
     static readonly Dictionary<string, UsageEntry> stats = new(StringComparer.OrdinalIgnoreCase);
+    static readonly List<string> pins = [];
     static readonly List<string> recentQueries = [];
     static bool loaded;
-    static readonly List<Command> pins = [];
     static bool inMemory;
-    public static int PinCount => pins.Count;
-    public static bool IsPinned(Command id) => pins.Contains(id);
-    public static bool CanPin(Suggestion item) => ActionCatalog.All.Contains(item.Spec)
-        && item.Percent == null && item.Delta == null && item.Payload == null;
-
-    public static bool TogglePin(Command id)
-    {
-        EnsureLoaded();
-        if (!pins.Remove(id))
-        {
-            if (pins.Count >= 3 || !ActionCatalog.All.Any(a => a.Id == id)) return false;
-            pins.Add(id);
-        }
-        if (!inMemory) UserSettings.SavePins(string.Join(',', pins));
-        return true;
-    }
 
     public static IReadOnlyList<string> RecentQueries => recentQueries;
+
+    /// <summary>What history remembers about an item, or null for results such as a sum or a web search.</summary>
+    internal static string? Key(Suggestion item) => item.Id switch
+    {
+        Command.LaunchApp when item.Payload != null => AppKey + item.Payload,
+        Command.File or Command.CopyFile or Command.OpenFile or Command.RevealFile when item.Payload != null => FileKey + item.Payload,
+        _ => ActionCatalog.All.Any(spec => spec.Id == item.Id) ? item.Id.ToString() : null
+    };
+
+    // A removed file or program keeps its entry but is not offered.
+    static Suggestion? Resolve(string key)
+    {
+        if (key.StartsWith(FileKey, StringComparison.OrdinalIgnoreCase))
+        {
+            string path = key[FileKey.Length..];
+            if (!File.Exists(path)) return null;
+            var file = FileIndex.All.FirstOrDefault(f => f.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase))
+                ?? new IndexedFile(path, 0);
+            return ToSuggestion(file);
+        }
+        if (key.StartsWith(AppKey, StringComparison.OrdinalIgnoreCase))
+        {
+            string path = key[AppKey.Length..];
+            var app = AppIndex.All.FirstOrDefault(a => a.ShortcutPath.Equals(path, StringComparison.OrdinalIgnoreCase));
+            return app == null ? null : ActionCatalog.LaunchAppSpec.ToSuggestion(titleOverride: app.Name, payload: app.ShortcutPath);
+        }
+        return Enum.TryParse<Command>(key, ignoreCase: true, out var id)
+            ? ActionCatalog.All.FirstOrDefault(spec => spec.Id == id)?.ToSuggestion() : null;
+    }
+
+    internal static Suggestion ToSuggestion(IndexedFile file) =>
+        ActionCatalog.FileSpec.ToSuggestion(titleOverride: file.Name, subtitle: file.Meta, payload: file.FilePath);
+
+    public static bool CanPin(Suggestion item) => Key(item) != null;
+
+    public static bool IsPinned(Suggestion item)
+    {
+        EnsureLoaded();
+        return Key(item) is { } key && pins.Contains(key, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Pins or unpins an item. A new pin goes last. Returns false when the list is full.</summary>
+    public static bool TogglePin(Suggestion item)
+    {
+        EnsureLoaded();
+        if (Key(item) is not { } key) return false;
+        if (pins.RemoveAll(pin => pin.Equals(key, StringComparison.OrdinalIgnoreCase)) == 0)
+        {
+            if (pins.Count >= MaxPins) return false;
+            pins.Add(key);
+        }
+        Save("pins.json", pins);
+        return true;
+    }
 
     public static void EnsureLoaded()
     {
         if (loaded) return;
         loaded = true;
-        pins.AddRange(ParsePins(UserSettings.LoadPins()));
-        try
-        {
-            var path = HistoryPath();
-            if (path == null || !File.Exists(path)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, UsageEntry>>(File.ReadAllText(path));
-            if (data == null) return;
-            foreach (var (k, v) in data) stats[k] = v;
-        }
-        catch { }
+        foreach (var (key, entry) in Load<Dictionary<string, UsageEntry>>("history.json") ?? [])
+            if (entry != null) stats[key] = entry;
+        // Versions up to 0.3.0 kept up to three pinned commands in the settings.
+        pins.AddRange(Load<List<string>>("pins.json") ?? ParsePins(UserSettings.LoadPins()).Select(id => id.ToString()).ToList());
     }
 
     /// <summary>Settings return values in lower case, so names must match without case.</summary>
@@ -59,7 +97,7 @@ internal static class UsageHistory
         saved.Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(name => Enum.TryParse<Command>(name, ignoreCase: true, out var id) ? id : (Command?)null)
             .Where(id => ActionCatalog.All.Any(a => a.Id == id)).Select(id => id!.Value)
-            .Distinct().Take(3).ToArray();
+            .Distinct().ToArray();
 
     public static void Record(Suggestion item, string query)
     {
@@ -71,65 +109,57 @@ internal static class UsageHistory
             if (recentQueries.Count > 20) recentQueries.RemoveAt(recentQueries.Count - 1);
         }
 
-        // Only track built-in catalog actions for the Home top-3 list.
-        if (!ActionCatalog.All.Any(a => a.Id == item.Id)) return;
-
+        if (Key(item) is not { } key) return;
         EnsureLoaded();
-        string key = item.Id.ToString();
         // Existing histories have second precision. Break ties even for rapid repeats.
         long sequence = stats.Values.Select(entry => entry.Sequence).DefaultIfEmpty().Max() + 1;
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        stats[key] = new UsageEntry((stats.GetValueOrDefault(key)?.Count ?? 0) + 1, now, sequence);
-        Save();
+        stats[key] = new UsageEntry((stats.GetValueOrDefault(key)?.Count ?? 0) + 1, Now(), sequence);
+        foreach (var old in stats.OrderByDescending(entry => entry.Value.LastUtcSeconds).Skip(MaxEntries).ToArray())
+            stats.Remove(old.Key);
+        Save("history.json", stats);
     }
 
-    public static Suggestion[] RecentCommands()
-    {
-        EnsureLoaded();
-        return ActionCatalog.All.Where(spec => !IsPinned(spec.Id) && stats.ContainsKey(spec.Id.ToString()))
-            .Select(spec => (spec, usage: stats[spec.Id.ToString()]))
-            .Where(item => item.usage.Count > 0 && item.usage.LastUtcSeconds is > 0 and <= 253402300799)
-            .OrderByDescending(item => item.usage.LastUtcSeconds).ThenByDescending(item => item.usage.Sequence)
-            .Take(3).Select(item =>
-            {
-                var time = DateTimeOffset.FromUnixTimeSeconds(item.usage.LastUtcSeconds).LocalDateTime;
-                return item.spec.ToSuggestion(subtitle: time.ToString(time.Date == DateTime.Today ? "HH:mm" : "dd.MM.yyyy  HH:mm"));
-            }).ToArray();
-    }
+    static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     /// <summary>
-    /// Returns up to 3 home suggestions ranked by frecency, filled with default Home items on first run.
+    /// The last used commands, programs and files. Includes files used in other programs when Windows lists them,
+    /// otherwise the newest files.
     /// </summary>
-    public static Suggestion[] GetHomeSuggestions()
+    public static Suggestion[] Recent()
     {
         EnsureLoaded();
-        if (stats.Count == 0 && pins.Count == 0) return ActionCatalog.Home;
+        bool listed = FileIndex.All.Any(file => file.Used);
+        return stats.Where(entry => entry.Value.LastUtcSeconds is > 0 and <= 253402300799)
+            .Select(entry => (entry.Key, entry.Value.LastUtcSeconds, entry.Value.Sequence))
+            .Concat(FileIndex.All.Where(file => file.Used == listed).Take(HomeRows)
+                .Select(file => (Key: FileKey + file.FilePath, LastUtcSeconds: file.Seconds, Sequence: 0L)))
+            .OrderByDescending(entry => entry.LastUtcSeconds).ThenByDescending(entry => entry.Sequence)
+            .DistinctBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(entry => Resolve(entry.Key)).OfType<Suggestion>()
+            .Take(HomeRows).ToArray();
+    }
 
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var ranked = stats
-            .Select(kv =>
+    /// <summary>Ranks by how often and how recently something was used here. Default commands fill the free rows.</summary>
+    public static Suggestion[] Frequent()
+    {
+        EnsureLoaded();
+        long now = Now();
+        return stats.OrderByDescending(entry =>
             {
-                if (!Enum.TryParse<Command>(kv.Key, out var id)) return (Spec: (ActionSpec?)null, Score: 0.0);
-                var spec = ActionCatalog.All.FirstOrDefault(a => a.Id == id);
-                if (spec == null) return (Spec: (ActionSpec?)null, Score: 0.0);
-                double ageHours = Math.Max(0, (now - kv.Value.LastUtcSeconds) / 3600.0);
-                double recencyBoost = 1.0 / (1.0 + ageHours / 24.0);
-                return (Spec: (ActionSpec?)spec, Score: kv.Value.Count * (0.5 + recencyBoost));
+                double age = Math.Max(0, (now - entry.Value.LastUtcSeconds) / 3600.0);
+                return entry.Value.Count * (0.5 + 1.0 / (1.0 + age / 24.0));
             })
-            .Where(x => x.Spec != null)
-            .OrderByDescending(x => x.Score)
-            .Select(x => x.Spec!)
-            .ToList();
+            .Select(entry => entry.Key)
+            .Concat(ActionCatalog.All.OrderByDescending(spec => spec.ShowOnHome).Select(spec => spec.Id.ToString()))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(Resolve).OfType<Suggestion>()
+            .Take(HomeRows).ToArray();
+    }
 
-        foreach (var def in ActionCatalog.All.Where(a => a.ShowOnHome))
-        {
-            if (ranked.Count >= 3) break;
-            if (!ranked.Contains(def)) ranked.Add(def);
-        }
-
-        return pins.Select(id => ActionCatalog.All.First(a => a.Id == id))
-            .Concat(ranked.Where(spec => !IsPinned(spec.Id)))
-            .Take(3).Select(s => s.ToSuggestion()).ToArray();
+    public static Suggestion[] Pinned()
+    {
+        EnsureLoaded();
+        return pins.Select(Resolve).OfType<Suggestion>().ToArray();
     }
 
     /// <summary>
@@ -144,22 +174,32 @@ internal static class UsageHistory
         recentQueries.Clear();
     }
 
-    static string? HistoryPath()
+    static string? PathOf(string name)
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return string.IsNullOrWhiteSpace(appData) ? null : Path.Combine(appData, "Actions", "history.json");
+        return string.IsNullOrWhiteSpace(appData) ? null : Path.Combine(appData, "Actions", name);
     }
 
-    static void Save()
+    static T? Load<T>(string name) where T : class
+    {
+        try
+        {
+            var path = PathOf(name);
+            return path == null || !File.Exists(path) ? null : JsonSerializer.Deserialize<T>(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    static void Save<T>(string name, T value)
     {
         if (inMemory) return;
         try
         {
-            var path = HistoryPath();
+            var path = PathOf(name);
             if (path == null) return;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(stats));
+            File.WriteAllText(path, JsonSerializer.Serialize(value));
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

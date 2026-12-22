@@ -7,16 +7,19 @@ namespace ActionsSetup;
 public partial class SetupWindow : Window
 {
     readonly string installDir = InstallerEngine.DefaultInstallDir;
+    readonly bool offersVoice = InstallerEngine.PayloadHasVoice();
 
     public SetupWindow()
     {
         InitializeComponent();
         InstallPathText.Text = installDir;
+        VoiceCard.Visibility = offersVoice ? Visibility.Visible : Visibility.Collapsed;
         RefreshState();
     }
 
     VoiceModelChoice SelectedVoiceModel()
     {
+        if (!offersVoice) return VoiceModelChoice.None;
         if (VoiceModelBox.SelectedItem is ComboBoxItem item && item.Tag is string tag &&
             Enum.TryParse<VoiceModelChoice>(tag, out var choice))
             return choice;
@@ -56,7 +59,7 @@ public partial class SetupWindow : Window
         else
             SelectVoiceModel(VoiceModelChoice.Base);
         StatusText.Text = installed
-            ? "Actions is currently installed. You can update files, change voice model or startup settings, or uninstall."
+            ? "Actions is currently installed. You can update it, change startup settings or uninstall."
             : "Ready to install Actions for your Windows user account.";
     }
 

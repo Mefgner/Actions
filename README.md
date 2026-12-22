@@ -17,11 +17,11 @@ Choose **Double left Alt only** in Settings or the tray's **Shortcut** menu to f
 
 ## Graphite 0.1
 
-Switch between the main list and the three most recent unpinned built-in commands with `Ctrl + Tab`. Press `F1` or use the footer button to alternate between the effect of the selected command and keyboard hints.
+The empty palette shows **Recent**, **Frequent** and **Pinned**. Press `Tab` to switch. Type part of a name to find a file, a program or a command in one list. Each row says what `Enter` will do.
 
-With the field empty, use `←` or `→` to pick a file and `Enter` to see its actions. Press `Enter` again to copy it for pasting elsewhere. The shelf shows up to five supported local files from Windows Recent or, if none qualify, the latest files in Downloads. Turn the shelf off in Settings.
+`Enter` on a file opens its card with Copy file, Open file and Show in folder. `Esc` goes back. Files come from Windows Recent, Downloads, the desktop and Documents. Turn file search off in Settings.
 
-Use the pin button or `Ctrl + P` to pin or unpin a built-in command. The three quick slots fill any remaining space with frequent and recent commands. Right-click a file or use its hover menu for quick actions. Drag a file to another app to offer a copy.
+Pin a file, program or command with the pin in its card, `Ctrl + P` or the right-click menu. Drag a file to another app to offer a copy. Press `F1` or use the footer button to alternate between the effect of the selected action and keyboard hints.
 
 ## Installation & Windows Startup
 
@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 
 What **Actions Setup** does:
 - Installs Actions, all `locales/*.json` overlays, and the compact local ML worker into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
-- Lets you choose **offline multilingual voice input (Whisper)**: **Base (~57 MB, bundled offline default)**, **Small (~181 MB, best Russian & multilingual)**, or **Do not install voice input (0 MB, keyboard only)**, plus an **Auto-listen when Actions opens** toggle (cancels immediately on first keystroke; also toggleable anytime from the tray menu).
+- Offers offline voice input only in a package built with `-WithVoice`. The default app and package [leave it out](Project_Log/models.md#2026-12-22--voice-input-left-out-of-the-build).
 - Optionally adds **Start with Windows** (`HKCU\...\Run\Actions` with `--background` so it starts quietly in the tray on login). You can also toggle **Start with Windows** anytime from the system tray menu.
 - Optionally creates a **Start Menu** shortcut (`Actions`).
 - Registers Actions in **Windows Settings → Apps → Installed apps** for clean one-click uninstall (or run `Actions.exe --uninstall` / click **Uninstall** in `ActionsSetup.exe`).
@@ -48,13 +48,14 @@ What **Actions Setup** does:
 
 ## What to Try
 
+- Type part of a filename from Downloads or Documents, press `Enter`, then `Enter` again to copy the file for pasting elsewhere.
 - Type `sound` and use `↑` `↓` to pick one of the three results. Press `Enter` or click a row to confirm.
-- Type `volume 35` (or relative: `louder`, `добавить громкости`, `decrease volume by 20`). Press `Enter` to enter adjustment mode, tweak with `←` `→` or direct digits `0–9`, then `Enter` to apply.
+- Type `volume 35` (or relative: `louder`, `добавить громкости`, `decrease volume by 20`). Press `Enter` to apply, or `Tab` to open the slider first. The slider changes the volume as it moves.
 - Type math or conversions inline: `2 + 2 * 5`, `450 + 15%`, `20% of 3200`, `sqrt(144)`, `120 km to mi`, `2.5 gb to mb`, `0xff`, `#6744EB`, `uuid`. Words before the formula are fine: `calculate 2+2`. Press `Enter` to copy the answer directly to the clipboard.
 - Type a link (`github.com`, `localhost:3000`, `https://...`) or an existing folder path (`%AppData%`, `C:\Windows`) to open it directly.
 - Search the web with `? query`, `g query`, `yt query`, `wiki query`, or simply type any free-form query — configure your default search engine (Google, DuckDuckGo, Bing, Perplexity, YouTube, Wikipedia) in **Settings...** from the tray menu (or type `actions settings`).
 - Try built-in actions (`browser`, `open downloads`, `calculator`, `notepad`, `task manager`, `lock pc`, `dark mode`, `clean clipboard`, `settings`, `microphone`, `mute sound`) or launch any installed Start Menu app by name.
-- Try natural-language phrasing (`show my downloaded files`, `set speaker volume to 45 percent`, `хочу что-нибудь записать`) or voice input (`Alt + Space` auto-listens when installed; press `Ctrl + M` to start and stop, or hold it while speaking).
+- Try natural-language phrasing (`show my downloaded files`, `set speaker volume to 45 percent`, `хочу что-нибудь записать`).
 
 ## Search & Local ML Worker
 
@@ -80,7 +81,7 @@ To run the headless end-to-end user scenario suite (`tests/scenarios.json`) thro
 Get-Content .\.check\scenarios.txt
 ```
 
-To debug microphone levels, listen to recorded `raw.wav`/`processed.wav`, and inspect raw Whisper JSON output:
+In a build with `-p:Voice=true`, to debug microphone levels, listen to recorded `raw.wav`/`processed.wav`, and inspect raw Whisper JSON output:
 
 ```powershell
 .\bin\Release\net10.0-windows\Actions.exe --check-voice .check\voice_debug | Out-Null

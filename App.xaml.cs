@@ -10,7 +10,7 @@ using Forms = System.Windows.Forms;
 
 namespace Actions;
 
-/// <summary>Starts the single instance and wires the palette, hotkeys, tray, model and voice together.</summary>
+/// <summary>Starts the single instance and wires the palette, hotkeys, tray and model together.</summary>
 public partial class App : Application
 {
     const int Shortcut = 512;
@@ -29,7 +29,6 @@ public partial class App : Application
     ShortcutPreset activeShortcut = ShortcutPresets.Default;
     HwndSourceHook? shortcutHook;
     LocalModel? model;
-    LocalWhisper? whisper;
     Palette? palette;
     SettingsWindow? settingsWindow;
 
@@ -54,7 +53,9 @@ public partial class App : Application
         }
         if (e.Args is ["--check-voice", var voiceDir])
         {
-            Shutdown(VoiceDiagnostics.Run(Path.GetFullPath(voiceDir)));
+            int result = 1; // Stays when this build has no voice input
+            DiagnoseVoice(Path.GetFullPath(voiceDir), ref result);
+            Shutdown(result);
             return;
         }
         if (e.Args.Contains("--quit", StringComparer.OrdinalIgnoreCase))
@@ -90,18 +91,15 @@ public partial class App : Application
         quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitSignalName);
 
         model = new LocalModel();
-        whisper = new LocalWhisper();
         StartMenu.RefreshAsync();
         WindowsActions.OnOpenSettings = () => Dispatcher.BeginInvoke(ShowSettings);
         palette = new Palette
         {
             Predict = model.Predict,
             OnPresent = model.WarmUp,
-            Transcribe = whisper.TranscribeAsync,
-            WarmUpVoice = whisper.WarmUp,
-            IsAutoListenEnabled = UserSettings.LoadAutoListen,
-            VoiceAvailable = whisper.IsAvailable
+            VoiceAvailable = false
         };
+        StartVoice(palette);
         MainWindow = palette;
         palette.Closed += (_, _) => Shutdown();
         handle = new WindowInteropHelper(palette).EnsureHandle();
@@ -267,40 +265,7 @@ public partial class App : Application
         };
         menu.Items.Add(startupItem);
 
-        if (whisper is { IsAvailable: true })
-        {
-            var autoListenItem = new Forms.ToolStripMenuItem(ui.TrayAutoListen)
-            {
-                Checked = UserSettings.LoadAutoListen()
-            };
-            autoListenItem.Click += (_, _) =>
-            {
-                bool next = !UserSettings.LoadAutoListen();
-                UserSettings.SaveAutoListen(next);
-                autoListenItem.Checked = next;
-            };
-            menu.Items.Add(autoListenItem);
-
-            if (whisper.AvailableModels.Count > 1)
-            {
-                var voiceMenu = new Forms.ToolStripMenuItem(ui.TrayVoiceModel);
-                foreach (var vm in whisper.AvailableModels)
-                {
-                    var vmItem = new Forms.ToolStripMenuItem(vm.Label)
-                    {
-                        Checked = whisper.ActiveModel?.Id.Equals(vm.Id, StringComparison.OrdinalIgnoreCase) == true
-                    };
-                    var modelId = vm.Id;
-                    vmItem.Click += (_, _) =>
-                    {
-                        whisper.SetModel(modelId);
-                        RebuildTray();
-                    };
-                    voiceMenu.DropDownItems.Add(vmItem);
-                }
-                menu.Items.Add(voiceMenu);
-            }
-        }
+        AddVoiceToTray(menu);
 
         var shortcutMenu = new Forms.ToolStripMenuItem(ui.TrayShortcut);
         foreach (var preset in ShortcutPresets.All)
@@ -339,6 +304,13 @@ public partial class App : Application
         oldMenu?.Dispose();
     }
 
+    // Voice input. App.Voice.cs fills these in, and only a build with -p:Voice=true contains it.
+    partial void StartVoice(Palette target);
+    partial void AddVoiceToTray(Forms.ContextMenuStrip menu);
+    partial void ShowVoiceSettings(SettingsWindow window);
+    partial void DiagnoseVoice(string directory, ref int result);
+    partial void StopVoice();
+
     void ShowSettings()
     {
         palette?.Dismiss(restore: false);
@@ -347,7 +319,8 @@ public partial class App : Application
             settingsWindow.Activate();
             return;
         }
-        settingsWindow = new SettingsWindow(activeShortcut, SwitchShortcut, whisper, RebuildTray, doubleAltEnabled, SetDoubleAltEnabled);
+        settingsWindow = new SettingsWindow(activeShortcut, SwitchShortcut, RebuildTray, doubleAltEnabled, SetDoubleAltEnabled);
+        ShowVoiceSettings(settingsWindow);
         settingsWindow.Closed += (_, _) => settingsWindow = null;
         settingsWindow.Show();
         settingsWindow.Activate();
@@ -411,7 +384,7 @@ public partial class App : Application
         Localization.LanguageChanged -= RebuildTray;
         if (registered && !activeShortcut.IsDoubleAltOnly) UnregisterHotKey(handle, Shortcut);
         if (doubleAltEnabled) RegisterRawKeyboard(0);
-        whisper?.Dispose();
+        StopVoice();
         model?.Dispose();
         subscription?.Unregister(null);
         quitSubscription?.Unregister(null);

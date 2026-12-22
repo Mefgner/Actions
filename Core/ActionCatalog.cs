@@ -29,13 +29,15 @@ internal enum Command
     LaunchApp,
     CopyFile,
     RevealFile,
-    OpenFile
+    OpenFile,
+    File
 }
 
 /// <summary>
 /// Single source of truth for an action (English core).
 /// Translations and extra-language aliases live in locales/*.json overlays.
 /// NeedsVerb: a query must contain the first word of some alias. The object alone ("screen") is no request.
+/// OpensCard: Enter shows the item with its own actions instead of running anything.
 /// </summary>
 internal sealed record ActionSpec(
     Command Id,
@@ -57,6 +59,7 @@ internal sealed record ActionSpec(
     bool ShowsCopyFeedback = false,
     string? ParameterVerb = null,
     bool ShowOnHome = false,
+    bool OpensCard = false,
     string Effect = "")
 {
     public string[] AllAliases() => Localization.CollectAliases(Id.ToString(), Aliases, loc => loc.Aliases);
@@ -90,6 +93,7 @@ internal sealed record Suggestion(
     public bool RestoreFocus => Spec.RestoreFocus;
     public bool SupportsPercent => Spec.SupportsPercent;
     public bool ShowsCopyFeedback => Spec.ShowsCopyFeedback;
+    public bool OpensCard => Spec.OpensCard;
     public bool IsRelativePercent => Delta != null;
     public int? DeltaStep => Delta is int d ? Math.Abs(d) : null;
     public int ResolveRelativePercent(int currentVolume) => Math.Clamp(currentVolume + (Delta ?? 0), 0, 100);
@@ -102,7 +106,7 @@ internal sealed record Suggestion(
         {
             if (VerbOverride != null) return VerbOverride;
             var loc = Localization.GetActiveActionLocale(Spec.Id.ToString());
-            if (Percent != null && !IsRelativePercent)
+            if (Percent != null || IsRelativePercent)
                 return loc?.ParameterVerb ?? Spec.ParameterVerb ?? loc?.DefaultVerb ?? Spec.DefaultVerb;
             return loc?.DefaultVerb ?? Spec.DefaultVerb;
         }
@@ -143,7 +147,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.Volume,
-            Effect: "Adjust the volume before applying it.",
+            Effect: "Change the volume with a slider.",
             Title: "Volume",
             Kind: "Audio",
             DefaultVerb: "Adjust",
@@ -295,7 +299,7 @@ internal static class ActionCatalog
 
         new(
             Id: Command.ActionsSettings,
-            Effect: "Change shortcuts, appearance and voice settings.",
+            Effect: "Change shortcuts, appearance and search settings.",
             Title: "Actions Settings",
             Kind: "Actions",
             DefaultVerb: "Open",
@@ -357,6 +361,17 @@ internal static class ActionCatalog
         Aliases: [],
         Run: (os, item) => os.OpenShellTarget(item.Payload!));
 
+    public static readonly ActionSpec FileSpec = new(
+        Id: Command.File,
+        Effect: "Choose what to do with this file.",
+        Title: "File",
+        Kind: "File",
+        DefaultVerb: "Actions",
+        Icon: "File",
+        Aliases: [],
+        Run: (_, _) => { },
+        OpensCard: true);
+
     public static Suggestion[] Home => All.Where(x => x.ShowOnHome).Take(3).Select(x => x.ToSuggestion()).ToArray();
 
     // These actions are scoped to a selected file and never participate in global search.
@@ -364,10 +379,10 @@ internal static class ActionCatalog
     [
         new(Command.CopyFile, "Copy file", "Clipboard", "Copy", "Copy", ["clipboard"],
             (os, item) => os.CopyFile(item.Payload!), RestoreFocus: true, ShowsCopyFeedback: true, Effect: "Paste this file into another window after copying."),
-        new(Command.RevealFile, "Show in folder", "Explorer", "Show", "Folder", ["reveal", "explorer", "location"],
-            (os, item) => os.RevealFile(item.Payload!), Effect: "Select the file in File Explorer."),
         new(Command.OpenFile, "Open file", "File", "Open", "Open", ["launch"],
-            (os, item) => os.OpenShellTarget(item.Payload!), Effect: "Open the file with its default app.")
+            (os, item) => os.OpenShellTarget(item.Payload!), Effect: "Open the file with its default app."),
+        new(Command.RevealFile, "Show in folder", "Explorer", "Show", "Folder", ["reveal", "explorer", "location"],
+            (os, item) => os.RevealFile(item.Payload!), Effect: "Select the file in File Explorer.")
     ];
 
     public static Suggestion[] ForFile(string path, string query)

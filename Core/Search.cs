@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -8,9 +9,10 @@ namespace Actions;
 internal sealed record SearchHit(Suggestion Item, double Score);
 internal sealed record ModelPrediction(string Command, int? Percent, double Confidence);
 
-/// <summary>Turns typed text into at most three ranked suggestions and merges model predictions into them.</summary>
+/// <summary>Turns typed text into at most three ranked commands and apps, plus matching files, and merges model predictions into them.</summary>
 /// <remarks>
-/// Order: web prefix, URL, path, inline tools, blocking words, commands and apps. The first four return at once.
+/// Order: web prefix, URL, path, inline tools, blocking words, commands and apps, files. The first four return at once.
+/// Files follow in FindScored as extra rows, up to MaxFiles. Every word of the query must be in the file's name or extension.
 /// A number is a level for a command, but part of the name for an app. Both readings are scored.
 /// An empty result is a valid answer for negation, "close" and numbers out of range. Do not add a guess.
 /// Words and grammar of other languages belong in the search section of locales/*.json. RebuildRules merges every pack.
@@ -21,6 +23,7 @@ internal static class Search
     const double StrongLexicalThreshold = 0.88;
     const double StandaloneModelThreshold = 0.80;
     const double HybridModelThreshold = 0.50;
+    internal const int MaxFiles = 5;
 
     // English core grammar (always active, even with zero language overlays).
     static readonly string[] CoreLeadingVerbs = ["open", "launch", "show", "start", "set", "folder", "run"];
@@ -178,7 +181,7 @@ internal static class Search
         var trimmed = input.Trim();
         var raw = Normalize(input);
         if (raw == "")
-            return UsageHistory.GetHomeSuggestions().Select(x => new SearchHit(x, 1.0)).ToArray();
+            return UsageHistory.Frequent().Select(x => new SearchHit(x, 1.0)).ToArray();
 
         // 1. Explicit web search prefix ("? query", "g query", "yt query", "wiki query").
         var explicitSearch = WebTools.TryParseExplicitSearch(trimmed);
@@ -228,8 +231,9 @@ internal static class Search
             return [new SearchHit(item, 1.0)];
         }
 
+        // A blocking word may still be a part of a file name.
         if (blockingIntent.IsMatch(raw))
-            return [];
+            return ScoreFiles(raw, 1.0);
 
         var hits = ScoreQuery(raw, 1.0);
         if (hits.Length > 0) return hits;
@@ -280,7 +284,8 @@ internal static class Search
         var raw = Normalize(input);
         if (raw.Length < 4 || blockingIntent.IsMatch(raw))
             return false;
-        return lexical.Length == 0 || lexical[0].Score < StrongLexicalThreshold;
+        // A file with a matching name does not answer a request for an action.
+        return !lexical.Any(hit => hit.Item.Id != Command.File && hit.Score >= StrongLexicalThreshold);
     }
 
     /// <summary>
@@ -317,11 +322,12 @@ internal static class Search
             }
         }
 
-        return combined
+        var ranked = combined
             .OrderByDescending(x => x.Score)
             .ThenBy(x => Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
-            .Take(3)
             .ToArray();
+        var kept = ranked.Where(hit => hit.Item.Id != Command.File).Take(3).ToHashSet();
+        return ranked.Where(hit => hit.Item.Id == Command.File || kept.Contains(hit)).ToArray();
     }
 
     static SearchHit[] ScoreQuery(string raw, double multiplier)
@@ -353,7 +359,69 @@ internal static class Search
             .OrderByDescending(x => x.Score)
             .ThenBy(x => x.Item.Id == Command.LaunchApp ? int.MaxValue : Array.FindIndex(ActionCatalog.All, a => a.Id == x.Item.Id))
             .Take(3)
+            .Concat(ScoreFiles(query, multiplier))
+            .OrderByDescending(x => x.Score) // Stable, so a command or app wins a tie with a file
             .ToArray();
+    }
+
+    // Splitting names takes most of the time, and they rarely change between keystrokes.
+    static readonly ConcurrentDictionary<string, (string[] Words, string[] Sounds)> fileWords = [];
+
+    /// <summary>Finds files whose name contains every word of the query, in any order. The newest wins a tie.</summary>
+    static SearchHit[] ScoreFiles(string query, double multiplier)
+    {
+        var words = NameWords(query);
+        if (words.Sum(word => word.Length) < 2) return [];
+        if (fileWords.Count > 20_000) fileWords.Clear();
+        // Skipped after a layout swap, as for apps.
+        var spelled = multiplier == 1.0 ? Transliterate(query) : query;
+        var sounds = spelled == query ? [] : SoundWords(spelled);
+
+        return FileIndex.All
+            .Select(file =>
+            {
+                var name = fileWords.GetOrAdd(file.NormalizedStem, stem => (NameWords(stem), SoundWords(stem)));
+                double score = ScoreFileName(name.Words, file.Extension, words);
+                if (score == 0 && sounds.Length > 0)
+                    score = 0.95 * ScoreFileName(name.Sounds, file.Extension, sounds);
+                return (file, score: score * multiplier);
+            })
+            .Where(hit => hit.score > 0)
+            .OrderByDescending(hit => hit.score).ThenByDescending(hit => hit.file.Seconds)
+            .Take(MaxFiles)
+            .Select(hit => new SearchHit(ActionCatalog.FileSpec.ToSuggestion(
+                titleOverride: hit.file.Name, subtitle: hit.file.Meta, payload: hit.file.FilePath), hit.score))
+            .ToArray();
+    }
+
+    // The weakest word decides, because one guessed word makes the whole match a guess.
+    static double ScoreFileName(string[] name, string extension, string[] query)
+    {
+        double worst = 1;
+        foreach (var word in query)
+        {
+            double best = word == extension ? 0.90 : 0;
+            foreach (var part in name) best = Math.Max(best, ScoreNameWord(part, word));
+            if (best == 0) return 0;
+            worst = Math.Min(worst, best);
+        }
+        // Below an exact command or app name (0.95 and up).
+        return worst * (query.Length == name.Length ? 0.94 : 0.92);
+    }
+
+    static double ScoreNameWord(string part, string word)
+    {
+        if (part == word) return 1;
+        if (part.StartsWith(word, StringComparison.Ordinal)) return 0.97;
+        if (char.IsDigit(word[0])) return 0; // A typo never changes a number
+        // The same word with another ending, common in inflected languages.
+        if (part.Length >= 4 && word.Length - part.Length <= 2 && word.StartsWith(part, StringComparison.Ordinal)) return 0.93;
+        if (word.Length >= 3 && part.Contains(word, StringComparison.Ordinal)) return 0.85;
+        int limit = word.Length >= 8 ? 2 : 1;
+        if (word.Length < 5 || part[0] != word[0]) return 0;
+        // Compare with the start of a longer word too, because the query may be unfinished.
+        if (DamerauLevenshtein(part, word, limit) <= limit) return 0.80;
+        return part.Length > word.Length && DamerauLevenshtein(part[..word.Length], word, 1) <= 1 ? 0.75 : 0;
     }
 
     static void ScoreCommands(string textQuery, int? parsedPercent, double multiplier, List<SearchHit> scored)

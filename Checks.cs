@@ -15,12 +15,15 @@ using System.Windows.Media.Imaging;
 namespace Actions;
 
 /// <summary>Automated checks behind --check, --check-model and --check-window, with rendered snapshots.</summary>
-internal static class Checks
+internal static partial class Checks
 {
     static void Check(bool valid, string name)
     {
         if (!valid) throw new InvalidOperationException(name);
     }
+
+    // Checks.Voice.cs fills this in, and only a build with -p:Voice=true contains it.
+    static partial void CheckVoice();
 
     static void CheckDoubleAlt()
     {
@@ -160,30 +163,7 @@ internal static class Checks
             Check(Search.Find("clean clipboard").First().Id == Command.CleanClipboard, "en clean clipboard");
             Check(Search.Find("dark mode").First().Id == Command.ToggleTheme, "en toggle theme");
 
-            // Voice transcript cleaning, WAV header & auto-gain normalization check
-            Check(LocalWhisper.CleanTranscript("  [BLANK_AUDIO]  ") == null, "whisper ignore blank");
-            Check(LocalWhisper.CleanTranscript(" (music) Volume 35. ") == "Volume 35", "whisper clean transcript");
-            Check(VoiceCapture.BuildWav(new byte[3200]).Length == 3244, "wav header length");
-            Check(VoiceCapture.ReadPcm(VoiceCapture.BuildWav(new byte[3200])).Length == 3200, "wav round trip");
-            static byte[] Tone(double seconds, short level) => Enumerable.Range(0, (int)(seconds * 16000))
-                .SelectMany(i => BitConverter.GetBytes((short)(i / 20 % 2 == 0 ? level : -level))).ToArray();
-            byte[] pausedSpeech = [.. Tone(.6, 5), .. Tone(1, 4000), .. Tone(1.2, 5), .. Tone(1, 4000), .. Tone(1, 5)];
-            var cut = VoiceCapture.Replay(VoiceCapture.BuildWav(pausedSpeech));
-            Check(cut.SpeechDetected && cut.TotalFrames is >= 36 and <= 39, "capture stops after a long pause");
-            Check(!VoiceCapture.Replay(VoiceCapture.BuildWav(Tone(7, 5))).SpeechDetected, "capture ignores silence");
-
-            // Manual recordings keep pauses, drop quiet edges and ignore silence
-            byte[] Manual(byte[] pcm) => VoiceCapture.ReadPcm(VoiceCapture.FinishManual(VoiceCapture.BuildWav(pcm))!);
-            Check(Manual(pausedSpeech).Length >= 3.2 * 32000, "manual recording keeps a long pause");
-            Check(Manual([.. Tone(5, 5), .. Tone(1, 4000), .. Tone(5, 5)]).Length is >= 32000 and < 3 * 32000, "manual recording drops quiet edges");
-            Check(VoiceCapture.FinishManual(VoiceCapture.BuildWav(Tone(2, 5))) == null, "manual recording ignores silence");
-
-            var quietPcm = new byte[4];
-            quietPcm[0] = 0xD0; quietPcm[1] = 0x07; // +2000 sample
-            var (normPcm, peakIn, gain) = VoiceCapture.NormalizePcm(quietPcm);
-            short peakOut = (short)(normPcm[0] | (normPcm[1] << 8));
-            Check(peakIn == 2000 && gain > 10.0 && peakOut >= 22000, "voice auto-gain normalization");
-
+            CheckVoice();
             CheckDesktopCalls();
             Check(UsageHistory.ParsePins("lockscreen,volume,unknown,volume").SequenceEqual([Command.LockScreen, Command.Volume]), "pins survive a restart");
 
@@ -200,6 +180,8 @@ internal static class Checks
             {
                 var root = (FrameworkElement)palette.Content;
                 root.Width = palette.Width - root.Margin.Left - root.Margin.Right;
+                // A theme change leaves work for the dispatcher. Without it the old sizes stay in the picture.
+                palette.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
                 root.Measure(new Size(palette.Width, double.PositiveInfinity));
                 root.Arrange(new Rect(0, 0, palette.Width, root.DesiredSize.Height));
                 root.UpdateLayout();
@@ -214,23 +196,37 @@ internal static class Checks
                 bitmap.Render(root);
                 File.WriteAllBytes(Path.Combine(directory, name + ".png"), Encode(bitmap));
             }
+            palette.SelectCategory(HomeTab.Frequent);
             Snapshot("home");
             palette.VoiceAvailable = true;
             var sample = Path.Combine(directory, "home.png");
-            var example = RecentFiles.CreateTile(sample);
             Check(RecentFiles.Available(sample) && !RecentFiles.Supported(Path.ChangeExtension(sample, ".exe")), "document targets only");
-            FileTile[] samples = [RecentFiles.CreateTile("Forma.pdf"), example, RecentFiles.CreateTile("Report.xlsx"), RecentFiles.CreateTile("Signal.wav"), RecentFiles.CreateTile("Graphic.svg")];
-            Check(samples[0].Icon != null, "associated program icon for pdf");
-            palette.SetShelf(new(samples, false));
+            var folder = Directory.CreateDirectory(Path.Combine(directory, "Downloads")).FullName;
+            string Sample(string name)
+            {
+                var path = Path.Combine(folder, name);
+                if (!File.Exists(path)) File.WriteAllText(path, "sample");
+                return path;
+            }
+            var lease = Sample("Договор аренды.pdf");
+            var paths = new[] { lease, sample, Sample("Отчёт за декабрь.xlsx"), Sample("Signal.wav"),
+                Sample("Договор аренды с очень длинными уточнениями от собственника квартиры.docx"), Sample("Graphic.svg") };
+            Task.WaitAll(paths.Select(RecentFiles.LoadTile).ToArray());
+            Check(paths.All(path => RecentFiles.Tile(path) is { Icon: not null } or { Thumbnail: not null }), "artwork for files loaded together");
+            Check(RecentFiles.Tile(lease).Icon != null, "associated program icon for pdf");
+            Check(RecentFiles.Tile(sample).Thumbnail != null, "thumbnail for an image");
+            FileIndex.SetForTest(paths);
+            palette.SelectCategory(HomeTab.Recent);
             Snapshot("graphite");
-            Check(palette.Tiles.Items.Count == 5 && palette.RailScrollableWidth > 0, "five scrolling files");
+            Check(palette.Results.Items.Count == UsageHistory.HomeRows && palette.Results.Items.Cast<Row>().All(row => row.Tile != null),
+                "newest files fill Recent on the first launch");
             Localization.SetLanguage("ru", persist: false);
             palette.ApplyLanguage(true);
             Snapshot("graphite-ru");
             Check(palette.MicLabel.Text == Localization.Ui.VoiceLabel && palette.MicLabel.Visibility == Visibility.Visible,
                 "localized microphone label");
             ShortcutPreset? chosen = null;
-            var settings = new SettingsWindow(ShortcutPresets.Default, p => chosen = p, null, () => { }, true, value => value);
+            var settings = new SettingsWindow(ShortcutPresets.Default, p => chosen = p, () => { }, true, value => value);
             settings.ShortcutBox.SelectedItem = settings.ShortcutBox.Items.Cast<ComboBoxItem>().Single(x => Equals(x.Tag, altOnly));
             Check(chosen == altOnly, "double Alt in settings picker");
             settings.DisplayShortcut(altOnly, true);
@@ -239,7 +235,7 @@ internal static class Checks
             Check(settings.DoubleAltBox.Visibility == Visibility.Visible && settings.DoubleAltBox.IsChecked == false,
                 "optional gesture alongside a chord");
             settings.Close();
-            Check(palette.EffectText.Text == Localization.GetActiveActionLocale(nameof(Command.Downloads))?.Effect,
+            Check(palette.EffectText.Text == Localization.GetActiveActionLocale(nameof(Command.File))?.Effect,
                 "localized action effect");
             palette.FooterButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(palette.KeyHints.Visibility == Visibility.Visible && palette.KeyHints.Text.Contains("Ctrl + P"),
@@ -281,74 +277,94 @@ internal static class Checks
             Snapshot("listening-ru");
             palette.SetVoiceState(VoiceState.Idle);
             Check(palette.MicGlyph.Visibility == Visibility.Visible, "restore microphone");
-            palette.RecentTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            palette.PinnedTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             palette.Confirm();
-            Check(palette.EmptyRecent.Visibility == Visibility.Visible && palette.Results.Items.Count == 0 &&
-                confirmed == null, "empty recent tab never executes a previous row");
+            Check(palette.EmptyHome.Visibility == Visibility.Visible && palette.Results.Items.Count == 0 &&
+                palette.SelectionBar.Visibility == Visibility.Collapsed && confirmed == null, "empty section never executes a previous row");
+            Snapshot("empty-pinned-ru");
+            double Height() { palette.RowsHost.UpdateLayout(); return palette.RowsHost.ActualHeight; }
+            double empty = Height();
+            palette.SelectCategory(HomeTab.Recent);
+            Snapshot("recent-ru");
+            Check(empty == Height() && empty == UsageHistory.HomeRows * Palette.RowHeight, "sections keep one height");
+
+            FileIndex.Set([]);
             foreach (var id in new[] { Command.Calculator, Command.Notepad, Command.Volume, Command.Calculator })
                 UsageHistory.Record(ActionCatalog.All.First(spec => spec.Id == id).ToSuggestion(), "");
-            palette.SelectCategory(true);
-            Check(palette.Results.Items.Cast<Row>().Select(row => row.Item.Id).SequenceEqual(
-                new[] { Command.Calculator, Command.Volume, Command.Notepad }), "recent commands in last-used order");
-            Snapshot("recent-ru");
-            foreach (var id in new[] { Command.Calculator, Command.Volume, Command.Notepad })
-                Check(UsageHistory.TogglePin(id), "pin recent commands");
-            palette.SelectCategory(false);
-            Check(palette.Results.Items.Count == 3, "pinned tab populated");
-            palette.RecentTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            palette.Confirm();
-            Check(palette.Results.Visibility == Visibility.Collapsed && palette.Results.Items.Count == 0 &&
-                palette.SelectionBar.Visibility == Visibility.Collapsed && palette.Footer.Visibility == Visibility.Collapsed &&
-                palette.EmptyRecent.Visibility == Visibility.Visible && confirmed == null, "no pins in empty recent list");
-            Snapshot("empty-recent-ru");
-            foreach (var id in new[] { Command.Calculator, Command.Volume, Command.Notepad })
-                UsageHistory.TogglePin(id);
-            palette.SelectCategory(true);
-            Check(palette.Results.Visibility == Visibility.Visible && ((Row)palette.Results.Items[0]).Item.Subtitle != null,
-                "recent commands have timestamps");
+            Command[] Shown() => palette.Results.Items.Cast<Row>().Select(row => row.Item.Id).ToArray();
+            palette.SelectCategory(HomeTab.Frequent);
+            palette.SelectCategory(HomeTab.Recent);
+            Check(Shown().SequenceEqual([Command.Calculator, Command.Volume, Command.Notepad]), "recent commands in last-used order");
+            palette.SelectCategory(HomeTab.Frequent);
+            Check(Shown()[0] == Command.Calculator && Shown().Length == UsageHistory.HomeRows, "most used first, defaults fill the rest");
+            var file = UsageHistory.ToSuggestion(new IndexedFile(lease, 1_700_000_000));
+            AppIndex.SetForTest("Steam");
+            var program = Search.Find("steam").Single();
+            foreach (var item in new[] { file, program, ActionCatalog.All.First(spec => spec.Id == Command.Notepad).ToSuggestion() })
+                Check(UsageHistory.TogglePin(item) && UsageHistory.IsPinned(item), "pin a file, a program and a command");
+            palette.SelectCategory(HomeTab.Pinned);
+            Check(Shown().SequenceEqual([Command.File, Command.LaunchApp, Command.Notepad]), "pins of every kind in order");
+            Snapshot("pinned-ru");
+            UsageHistory.Record(ActionCatalog.ForFile(lease, "").First(), "");
+            palette.SelectCategory(HomeTab.Recent);
+            Check(((Row)palette.Results.Items[0]).Item.Payload == lease, "a used file joins Recent");
+            File.Move(lease, lease + ".gone");
+            palette.SelectCategory(HomeTab.Pinned);
+            Check(Shown().SequenceEqual([Command.LaunchApp, Command.Notepad]), "a removed file is not offered");
+            File.Move(lease + ".gone", lease);
+            AppIndex.SetForTest();
+            palette.SelectCategory(HomeTab.Recent);
             palette.Query.Text = "notepad";
             palette.Refresh();
-            Check(palette.Categories.Visibility == Visibility.Collapsed && ((Row)palette.Results.Items[0]).Item.Id == Command.Notepad,
-                "typing searches outside recent commands");
+            Check(palette.Categories.Visibility == Visibility.Collapsed && Shown()[0] == Command.Notepad, "typing searches outside the section");
             palette.Query.Clear();
-            Check(palette.Categories.Visibility == Visibility.Visible && ((Row)palette.Results.Items[0]).Item.Id == Command.Calculator,
-                "clearing returns to recent commands");
+            Check(palette.Categories.Visibility == Visibility.Visible && ((Row)palette.Results.Items[0]).Item.Payload == lease,
+                "clearing returns to the section");
             UsageHistory.ClearInMemoryForTest();
-            palette.SelectCategory(false);
-            var fileMenu = palette.CreateFileMenu(example);
-            Check(fileMenu.Items.Count == 3 && confirmed == null, "file menu is a preview");
-            ((MenuItem)fileMenu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            Check(confirmed?.Id == Command.RevealFile && confirmed.Payload == sample, "file menu uses correct target");
+
+            CheckFiles();
+            FileIndex.SetForTest(paths);
+            palette.Query.Text = "догов";
+            palette.Refresh();
+            Snapshot("files-ru");
+            Check(Shown().SequenceEqual([Command.File, Command.File]), "files by part of a name");
+            var menu = palette.CreateRowMenu(((Row)palette.Results.Items[0]).Item);
+            Check(menu.Items.Count == 4 && confirmed == null, "row menu is a preview");
+            ((MenuItem)menu.Items[2]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(confirmed?.Id == Command.RevealFile && confirmed.Payload == lease, "row menu uses the right target");
             confirmed = null;
-            palette.ChooseFile(null);
-            Localization.SetLanguage("en", persist: false);
-            palette.ApplyLanguage(true);
-            palette.ChooseFile(example);
-            Snapshot("file");
-            Check(palette.FileChip.Visibility == Visibility.Visible && palette.Shelf.Visibility == Visibility.Collapsed &&
-                palette.Results.Items.Count == 3 && confirmed == null, "select without running a file");
-            palette.Query.Text = "calculator";
             palette.Confirm();
-            Check(confirmed == null && palette.Results.Items.Count == 0, "no global fallback for selected file");
-            palette.Query.Text = "copy";
+            Snapshot("file-ru");
+            Check(palette.Hero.Visibility == Visibility.Visible && palette.Query.Text == "" && confirmed == null &&
+                Shown().SequenceEqual([Command.CopyFile, Command.OpenFile, Command.RevealFile]), "Enter opens the card without running anything");
+            palette.PinButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(UsageHistory.IsPinned(file) && ((Row)palette.Hero.DataContext).IsPinned && palette.Hero.Visibility == Visibility.Visible, "pin from the card");
+            Snapshot("file-pinned-ru");
+            palette.Query.Text = "калькулятор";
             palette.Confirm();
-            Check(confirmed?.Id == Command.CopyFile && confirmed.Payload == sample, "copy selected file payload");
+            Check(confirmed == null && palette.Results.Items.Count == 0, "no global fallback inside a file card");
+            palette.Query.Text = "скоп";
+            palette.Confirm();
+            Check(confirmed?.Id == Command.CopyFile && confirmed.Payload == lease, "copy selected file payload");
             confirmed = null;
-            palette.ChooseFile(example);
+            palette.CloseCard();
+            Check(palette.Query.Text == "догов" && Shown()[0] == Command.File && palette.Hero.Visibility == Visibility.Collapsed, "back returns to the search");
             palette.Navigate(Key.Down);
             palette.Navigate(Key.Enter);
-            Check(confirmed?.Id == Command.RevealFile, "reveal file");
-            confirmed = null;
-            palette.ChooseFile(samples[0]);
+            Snapshot("long-file-ru");
+            palette.CloseCard();
+            Check(palette.SelectionBar.Height == Palette.RowHeight && ((Row)palette.Results.Items[1]).Selected, "back keeps the chosen row");
+            palette.Navigate(Key.Up);
+            File.Move(lease, lease + ".gone");
             palette.Confirm();
-            Check(confirmed == null && palette.Error.Visibility == Visibility.Visible, "missing file rejected");
-            palette.ChooseFile(null);
-            palette.TogglePin(ActionCatalog.All.First(a => a.Id == Command.Notepad).ToSuggestion());
-            Check(Search.Find("").First().Id == Command.Notepad, "pin home command");
-            Check(UsageHistory.TogglePin(Command.Downloads) && UsageHistory.TogglePin(Command.Calculator) &&
-                !UsageHistory.TogglePin(Command.Mute) && UsageHistory.TogglePin(Command.Notepad), "pin limit and unpin");
+            Check(confirmed == null && palette.Hero.Visibility == Visibility.Collapsed && palette.Error.Visibility == Visibility.Visible, "missing file rejected");
+            File.Move(lease + ".gone", lease);
+            Localization.SetLanguage("en", persist: false);
+            palette.ApplyLanguage(true);
             UsageHistory.ClearInMemoryForTest();
-            palette.Refresh();
+            FileIndex.Set([]);
+            palette.Query.Clear();
+            palette.SelectCategory(HomeTab.Frequent);
             CheckStableResults(palette, () => confirmed);
             confirmed = null;
             palette.Query.Text = "sound";
@@ -361,46 +377,46 @@ internal static class Checks
             palette.Query.Text = "volume 35";
             palette.Refresh();
             Snapshot("volume");
-            Check(confirmed == null && palette.Volume.Value == 35, "preview before commit");
+            Check(confirmed == null && ((Row)palette.Results.Items[0]).Detail!.EndsWith("40 → 35 %"), "preview before commit");
             palette.Navigate(Key.Tab);
-            palette.Navigate(Key.Right);
-            Check(palette.Query.Text == "volume 36" && confirmed == null, "keyboard adjustment");
-            Snapshot("adjust");
-            palette.Volume.Value = 42;
+            Check(palette.Hero.Visibility == Visibility.Visible && palette.Volume.Value == 35 && confirmed == null, "a typed level waits in the card");
             palette.Confirm();
-            Check(confirmed?.Percent == 42, "adjusted level");
+            Check(confirmed?.Percent == 35, "Enter applies the typed level");
+            palette.CloseCard();
+            confirmed = null;
             palette.Query.Text = "notepad";
             palette.Confirm();
             Check(confirmed?.Id == Command.Notepad, "flush latest input");
             confirmed = null;
             palette.Query.Text = "volume";
             palette.Confirm();
-            Check(confirmed == null && palette.Volume.Value == 40, "bare volume");
-            // Relative volume: text -> Enter (enter adjust mode) -> arrows / digits -> Enter (apply)
+            Check(confirmed == null && palette.Volume.Value == 40, "bare volume opens the slider");
+            palette.Navigate(Key.Right);
+            Check(confirmed?.Percent == 41, "a move of the slider applies at once");
+            Snapshot("adjust");
+            palette.Volume.Value = 55;
+            Check(confirmed?.Percent == 55, "dragging applies at once");
+            palette.ApplyTypedDigits("75");
+            Check(confirmed?.Percent == 55 && palette.Volume.Value == 75, "digits wait for Enter");
+            palette.BackspaceDigit();
+            Check(palette.Volume.Value == 7, "backspace drops digit");
+            palette.BackspaceDigit();
+            Check(palette.Volume.Value == 0 && confirmed?.Percent == 55, "second backspace clears to zero");
+            palette.ApplyTypedDigits("50");
+            palette.CloseCard();
+            Check(confirmed?.Percent == 55 && palette.Query.Text == "", "back drops an unconfirmed number");
+            confirmed = null;
             palette.Query.Text = "louder";
             palette.Refresh();
-            Check(confirmed == null && palette.Volume.Value == 50, "relative volume preview +10");
-            palette.Confirm();
-            Check(confirmed == null && palette.Volume.Value == 50, "first enter enters adjust mode");
-            palette.Navigate(Key.Right);
-            Check(confirmed == null && palette.Volume.Value == 51, "arrows adjust after enter");
-            palette.ApplyTypedDigits("75");
-            Check(confirmed == null && palette.Volume.Value == 75, "digits adjust directly");
-            palette.BackspaceDigit();
-            Check(confirmed == null && palette.Volume.Value == 7, "backspace drops digit");
-            palette.BackspaceDigit();
-            Check(confirmed == null && palette.Volume.Value == 0, "second backspace clears to zero");
-            palette.ApplyTypedDigits("50");
-            palette.Confirm();
-            Check(confirmed?.Percent == 50, "second enter commits relative volume");
-            confirmed = null;
+            Check(confirmed == null && ((Row)palette.Results.Items[0]).Detail!.EndsWith("40 → 50 %"), "relative volume preview +10");
+            palette.Navigate(Key.Tab);
+            Check(confirmed == null && palette.Volume.Value == 50, "Tab never applies");
+            palette.CloseCard();
             palette.Query.Text = "decrease volume by 15";
-            palette.Refresh();
-            Check(confirmed == null && palette.Volume.Value == 25, "relative volume preview -15");
             palette.Confirm();
-            Check(confirmed == null, "first enter enters adjust mode on delta");
-            palette.Confirm();
-            Check(confirmed?.Percent == 25, "second enter commits -15");
+            Check(confirmed?.Percent == 25 && palette.Hero.Visibility == Visibility.Visible, "one Enter applies a relative level and keeps the slider");
+            palette.Query.Text = "sound";
+            Check(palette.Hero.Visibility == Visibility.Collapsed && palette.Results.Items.Count == 3, "typing leaves the volume card");
             confirmed = null;
             palette.Query.Text = "volume -1";
             palette.Confirm();
@@ -410,48 +426,24 @@ internal static class Checks
             palette.Refresh();
             Snapshot("calc");
             ThemeManager.Apply("dark");
-            palette.Query.Text = "";
-            palette.Refresh();
-            Snapshot("dark");
-            // Exercise the last row against the rounded edge with a verb, Return and pin visible.
-            palette.SetShelf(new([], false));
             Localization.SetLanguage("ru", persist: false);
-            foreach (var id in new[] { Command.Downloads, Command.Volume, Command.LockScreen })
-                Check(UsageHistory.TogglePin(id), "pin preview command");
+            FileIndex.SetForTest(paths);
             palette.ApplyLanguage(true);
-            palette.Navigate(Key.Down);
-            palette.Navigate(Key.Down);
+            palette.Query.Text = "";
+            palette.SelectCategory(HomeTab.Recent);
+            Snapshot("recent-dark-ru");
+            palette.Query.Text = "громкость";
+            palette.Confirm();
+            Snapshot("adjust-dark-ru");
+            palette.CloseCard();
+            palette.SelectCategory(HomeTab.Frequent);
+            // Exercise the last row against the rounded edge.
+            for (int i = 1; i < UsageHistory.HomeRows; i++) palette.Navigate(Key.Down);
             Snapshot("selection-dark", transparent: true);
-            palette.SetShelf(new(samples, false));
-            Check(palette.SelectionBar.Height == 44 && palette.EffectText.Text == Localization.GetActiveActionLocale(nameof(Command.LockScreen))?.Effect,
-                "constant-height highlight and current command description");
-            Snapshot("graphite-dark-ru");
-            var report = samples[0] with { FilePath = @"C:\Documents\Итоги проекта за декабрь.pdf", LastWriteUtcSeconds = 1782864000 };
-            var sheet = samples[2] with { FilePath = @"C:\Downloads\Итоги проекта за декабрь.xlsx", LastWriteUtcSeconds = 1782864000 };
-            palette.SetShelf(new([report, sheet, example, samples[3], samples[4]], false));
-            Snapshot("long-files-ru");
-            var card = (ContentPresenter)palette.Tiles.ItemContainerGenerator.ContainerFromIndex(1);
-            var more = (Button)palette.Tiles.ItemTemplate.FindName("More", card);
-            var meta = (TextBlock)palette.Tiles.ItemTemplate.FindName("MetaText", card);
-            var textWidth = meta.ActualWidth;
-            more.Visibility = Visibility.Visible;
-            Snapshot("file-menu-button-ru");
-            double gap = more.TranslatePoint(new Point(), meta).X - meta.ActualWidth;
-            Check(textWidth > 0 && meta.ActualWidth == textWidth && gap >= 0,
-                $"menu fits beside file metadata (width {textWidth} -> {meta.ActualWidth}, gap {gap})");
-            palette.ScrollNext.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            palette.ScrollNext.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Snapshot("last-files-ru");
-            Check(!palette.ScrollNext.IsEnabled && palette.ScrollBack.IsEnabled, "file rail stops at last file");
-            palette.ChooseFile(sheet);
-            Snapshot("long-file-ru");
-            Check(Equals(palette.ChipTitle.Content, sheet) && sheet.Stem + sheet.Suffix == sheet.Name, "keep selected filename intact");
-            palette.ChooseFile(null);
-            palette.Navigate(Key.Down);
-            palette.Navigate(Key.Down);
-            palette.SetShelf(new([], false));
+            Check(palette.SelectionBar.Height == Palette.RowHeight && ((Row)palette.Results.Items[^1]).Selected, "highlight reaches the last row");
             ThemeManager.Apply("light");
             Snapshot("selection-light", transparent: true);
+            FileIndex.Set([]);
             UsageHistory.ClearInMemoryForTest();
             Localization.SetLanguage("en", persist: false);
             palette.ApplyLanguage(true);
@@ -503,28 +495,27 @@ internal static class Checks
             palette.Execute = _ => calls++;
             Toggle();
             Check(palette.IsVisible, "first show");
-            int fileCount = palette.Tiles.Items.Count;
-            if (fileCount > 0)
+            int fileCount = FileIndex.All.Length;
+            palette.UpdateLayout();
+            if (palette.Results.Items.Cast<Row>().FirstOrDefault(row => row.Tile != null) is { } recent)
             {
-                palette.UpdateLayout();
-                Check(fileCount <= 5 && palette.Shelf.IsVisible, "home file shelf");
-                var menu = palette.CreateFileMenu((FileTile)palette.Tiles.Items[0]);
-                menu.PlacementTarget = palette.Tiles;
+                var menu = palette.CreateRowMenu(recent.Item);
+                menu.PlacementTarget = palette.Results;
                 menu.IsOpen = true;
                 menu.UpdateLayout();
                 Check(menu.IsOpen && menu.ActualHeight > 40 && calls == 0, "file menu renders without executing");
                 menu.IsOpen = false;
-                palette.ChooseFile((FileTile)palette.Tiles.Items[0]);
-                Check(palette.FileChip.IsVisible && !palette.Shelf.IsVisible && calls == 0, "selected file chip");
-                palette.ChooseFile(null);
-                Check(palette.Shelf.IsVisible, "back to file shelf");
+                palette.OpenFileCard(recent.Item);
+                Check(palette.Hero.IsVisible && !palette.Categories.IsVisible && calls == 0, "file card");
+                palette.CloseCard();
+                Check(palette.Categories.IsVisible && !palette.Hero.IsVisible, "back to the sections");
             }
             palette.Query.Text = "calculator";
-            Check(!palette.Shelf.IsVisible, "hide shelf on search");
+            Check(!palette.Categories.IsVisible, "hide the sections on search");
             palette.Navigate(Key.Enter);
             Check(calls == 1 && !palette.IsVisible, "dismiss after command");
             Toggle();
-            Check(palette.IsVisible && palette.Query.Text == "" && palette.Results.Items.Count == 3, "reopen");
+            Check(palette.IsVisible && palette.Query.Text == "" && palette.Categories.IsVisible, "reopen");
             Toggle();
             Check(!palette.IsVisible && calls == 1, "hide without repeating action");
             var gesture = ShortcutPresets.Find(ShortcutPresets.DoubleAltId);
@@ -612,12 +603,6 @@ internal static class Checks
         palette.Confirm();
         Check(ReferenceEquals(before, executed()), "first web preview cannot run");
         palette.Predict = null;
-        palette.Query.Text = "volume 4";
-        palette.Refresh();
-        palette.Query.Text = "volume 45";
-        Check(palette.Editor.Visibility == Visibility.Visible, "slider stays between keystrokes");
-        palette.Refresh();
-        Check(palette.Editor.IsHitTestVisible && palette.Volume.Value == 45, "slider follows the query");
         AppIndex.SetForTest("Steam", "SteamVR");
         palette.Query.Text = "steam";
         palette.Refresh();
@@ -626,6 +611,32 @@ internal static class Checks
         palette.Confirm();
         Check(executed()?.Payload == "SteamVR.lnk", "selected shortcut survives refresh");
         AppIndex.SetForTest();
+    }
+
+    /// <summary>Which queries find a file, in which order, and which must not.</summary>
+    static void CheckFiles()
+    {
+        string[] Names(string query) => Search.Find(query).Where(item => item.Id == Command.File).Select(item => item.Title).ToArray();
+        FileIndex.SetForTest(@"C:\D\Договор аренды.pdf", @"C:\D\Dogovor_2023.pdf", @"C:\D\Договор аренды 2024.docx", @"C:\D\ProjectReport-final.xlsx",
+            @"C:\D\Счёт за декабрь.pdf", @"C:\D\volume.txt", @"C:\D\акт не подписан.pdf", @"C:\D\IMG_20240512.jpg");
+        Check(Names("договор аренды")[0] == "Договор аренды.pdf", "exact name first");
+        Check(Names("аренды договор").Length == 2 && Names("открой договор").Length == 3, "any word order, verbs aside");
+        Check(Names("договора").Length >= 2 && Names("догвор аренды").Length == 2, "another ending or a typo");
+        Check(Names("договор 2024").SequenceEqual(["Договор аренды 2024.docx"]), "a number must match");
+        Check(Names("договор 2025").Length == 0, "no guess for another year");
+        Check(Names("договор pdf").All(name => name.EndsWith(".pdf")) && Names("договор pdf").Length == 2, "extension narrows the search");
+        Check(Names("ljujdjh").Length > 0, "wrong keyboard layout");
+        Check(Names("report")[0] == "ProjectReport-final.xlsx", "part of a joined word");
+        Check(Names("счет").Length == 1 && Names("20240512").Length == 1, "folded letters and digits");
+        Check(Names("не подписан").Length == 1 && Names("не открывай договор").Length == 0, "a blocking word only as part of a name");
+        Check(Names("погода на завтра").Length == 0 && Names("д").Length == 0, "no files for other requests");
+        var mixed = Search.Find("volume");
+        Check(mixed[0].Id == Command.Volume && mixed[^1].Title == "volume.txt", "a command stays above a file");
+        var hits = Search.FindScored("volume");
+        Check(Search.Merge(hits, [new("OPEN_CALCULATOR", null, 0.9)]).Any(hit => hit.Item.Id == Command.File), "the model keeps files");
+        FileIndex.SetForTest(Enumerable.Range(1, 30).Select(i => $@"C:\D\отчет {i}.pdf").ToArray());
+        Check(Names("отчет").Length == Search.MaxFiles && Names("отчет")[0] == "отчет 1.pdf", "file limit, newest first");
+        FileIndex.Set([]);
     }
 
     /// <summary>Records what actions ask the desktop to do, so checks can run them without side effects.</summary>

@@ -33,7 +33,7 @@ internal sealed record InstallOptions(
 internal static class InstallerEngine
 {
     public const string AppName = "Actions";
-    public const string AppVersion = "0.3.2";
+    public const string AppVersion = "0.4.0";
     const string QuitSignalName = @"Local\Actions.Palette.Quit.1";
     const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Actions";
@@ -91,6 +91,18 @@ internal static class InstallerEngine
         if (File.Exists(adjacent)) return File.OpenRead(adjacent);
 
         throw new FileNotFoundException("Installer payload.zip was not found. Rebuild with build-installer.ps1.");
+    }
+
+    /// <summary>A package built without -WithVoice has no voice files, so Setup does not offer voice input.</summary>
+    public static bool PayloadHasVoice()
+    {
+        try
+        {
+            using var stream = OpenPayloadStream();
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+            return archive.Entries.Any(entry => entry.FullName.Replace('/', '\\').StartsWith(@"voice\", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException) { return false; }
     }
 
     public static void ExtractPayloadTo(string targetDir, VoiceModelChoice voiceChoice = VoiceModelChoice.Base)

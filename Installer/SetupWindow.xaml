@@ -96,7 +96,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Background="#F7F8FB" BorderBrush="#E8EBF2" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,14">
+            <Border x:Name="VoiceCard" Background="#F7F8FB" BorderBrush="#E8EBF2" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,14">
                 <StackPanel>
                     <TextBlock Text="Voice input (offline Whisper, 99 languages · 0 MB RAM in tray)" FontSize="12" Foreground="#6C768A" Margin="0,0,0,6"/>
                     <ComboBox x:Name="VoiceModelBox" SelectedIndex="0" Padding="8,6" SelectionChanged="VoiceModelChanged">

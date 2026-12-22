@@ -2,7 +2,6 @@ using System;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -16,27 +15,36 @@ using System.Windows.Threading;
 
 namespace Actions;
 
-internal sealed class Row(Suggestion item, bool selected, string verb) : INotifyPropertyChanged
+internal sealed class Row(Suggestion item, bool selected, string verb, double height) : INotifyPropertyChanged
 {
     public Suggestion Item { get; private set; } = item;
+    public string Art => Item.Id switch { Command.File => "File", Command.LaunchApp when AppIcon != null => "Program", _ => "Glyph" };
     public Geometry Glyph => GraphiteIcons.For(Item.Icon);
     public ImageSource? AppIcon => Item.Id == Command.LaunchApp && !string.IsNullOrEmpty(Item.Payload)
         ? RecentFiles.TryShellIcon(Item.Payload)
         : null;
-    public bool CanPin => UsageHistory.CanPin(Item);
-    public bool IsPinned => CanPin && UsageHistory.IsPinned(Item.Id);
-    public string PinHint => (IsPinned ? Localization.Ui.Unpin : Localization.Ui.Pin) + "  ·  Ctrl+P";
+    public FileTile? Tile => Item.Id == Command.File ? RecentFiles.Tile(Item.Payload!) : null;
+    public string Stem => Item.Id == Command.File ? System.IO.Path.GetFileNameWithoutExtension(Item.Title) : Item.Title;
+    public string Suffix => Item.Id == Command.File ? System.IO.Path.GetExtension(Item.Title) : "";
+    /// <summary>Actions inside a file card are single lines.</summary>
+    public string? Detail => Height < Palette.RowHeight ? null : Item.Subtitle ?? Item.Kind;
+    public bool IsPinned => UsageHistory.IsPinned(Item);
+    public string PinHint => (IsPinned ? Localization.Ui.Unpin : Localization.Ui.Pin) + "  ·  Ctrl + P";
     public bool Selected { get; private set; } = selected;
     public string Verb { get; private set; } = verb;
+    public double Height { get; private set; } = height;
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public void Update(Suggestion next, bool isSelected, string nextVerb)
+    public void Update(Suggestion next, bool isSelected, string nextVerb, double nextHeight)
     {
         Item = next;
         Selected = isSelected;
         Verb = nextVerb;
+        Height = nextHeight;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }
+
+    public void ArtLoaded() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Tile)));
 }
 
 internal enum VoiceState { Idle, Listening, Recognizing }
@@ -56,37 +64,11 @@ public partial class Palette : Window
     int selected;
     (Command, string?)? pinned;
     static (Command, string?) Identity(Suggestion item) =>
-        (item.Id, item.Id == Command.LaunchApp ? item.Payload : null);
-    bool editing;
+        (item.Id, item.Id is Command.LaunchApp or Command.File ? item.Payload : null);
     bool syncingQuery;
     string digitBuffer = "";
     int historyIndex = -1;
     internal bool RecordUsageHistory = true;
-    bool Adjusting
-    {
-        get => editing;
-        set
-        {
-            bool changed = editing != value;
-            editing = value;
-            digitBuffer = "";
-            EditHint.Text = value ? "←  ±1  →  ·  0–9" : "Tab  ·  ← →";
-            EditHint.SetResourceReference(TextBlock.ForegroundProperty, value ? "AccentText" : "MutedText");
-            EditHint.FontWeight = value ? FontWeights.SemiBold : FontWeights.Normal;
-            if (value)
-            {
-                Editor.SetResourceReference(Border.BackgroundProperty, "ActiveEditorBg");
-                Editor.SetResourceReference(Border.BorderBrushProperty, "ActiveEditorBorder");
-            }
-            else
-            {
-                Editor.Background = Brushes.Transparent;
-                Editor.BorderBrush = Brushes.Transparent;
-            }
-            Query.CaretBrush = value ? Brushes.Transparent : CaretBrushActive;
-            if (changed && items.Length > 0) RenderRows();
-        }
-    }
     bool pending;
     CancellationTokenSource? prediction;
     CancellationTokenSource? voiceCts;
@@ -110,9 +92,9 @@ public partial class Palette : Window
     }
     internal Func<string, CancellationToken, Task<ModelPrediction[]>>? Predict;
     internal Func<byte[], CancellationToken, Task<string?>>? Transcribe;
-    internal Func<CancellationToken, CaptureControl, Action<double>, Task<byte[]?>> Record = VoiceCapture.RecordUtteranceAsync;
-    internal Func<bool>? IsAutoListenEnabled;
-    internal Action? WarmUpVoice;
+    internal Func<CancellationToken, CaptureControl, Action<double>, Task<byte[]?>>? Record;
+    internal Func<bool>? IsAutoListenEnabled { get; set; }
+    internal Action? WarmUpVoice { get; set; }
     internal Action? OnPresent;
     internal bool EnableWebFallback = true;
     string? copiedVerbOverride;
@@ -127,7 +109,6 @@ public partial class Palette : Window
     public Palette()
     {
         InitializeComponent();
-        Query.PreviewMouseDown += (_, _) => Adjusting = false;
         timer.Tick += (_, _) => Refresh();
         Localization.LanguageChanged += OnLanguageChanged;
         Closed += (_, _) => Localization.LanguageChanged -= OnLanguageChanged;
@@ -161,19 +142,20 @@ public partial class Palette : Window
             var screen = System.Windows.Forms.Screen.FromHandle(previous);
             var area = screen.WorkingArea;
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
+            card = null;
             file = null;
-            showRecent = false;
-            FocusTile(-1);
-            ResetRailScroll();
-            Query.Clear();
+            tab = HomeTab.Recent;
+            SetQuery("");
             pinned = null;
             historyIndex = -1;
+            RecentFiles.ForgetTiles();
             Refresh();
+            RowsScroll.ScrollToTop();
             // Move to the destination monitor before using its DPI.
             SetWindowPos(hwnd, 0, area.Left + area.Width / 2, area.Top + area.Height / 4, 0, 0, 0x15);
             var scale = GetDpiForWindow(hwnd) / 96.0;
             Width = Math.Min(596, area.Width / scale);
-            int top = Math.Clamp(area.Height - (int)(450 * scale), 0, area.Height / 4);
+            int top = Math.Clamp(area.Height - (int)(500 * scale), 0, area.Height / 4);
             SetWindowPos(hwnd, 0, area.Left + (area.Width - (int)(Width * scale)) / 2,
                 area.Top + top, 0, 0, 0x15);
             bool animate = ShowActivated && Opacity > 0 && SystemParameters.ClientAreaAnimation;
@@ -304,7 +286,7 @@ public partial class Palette : Window
 
     void StartListening(bool manual)
     {
-        if (!voiceAvailable || Transcribe == null) return;
+        if (!voiceAvailable || Transcribe == null || Record == null) return;
         StopListening();
         var cts = new CancellationTokenSource();
         voiceCts = cts;
@@ -340,7 +322,7 @@ public partial class Palette : Window
         {
             VoiceState.Listening => capture?.Manual == true ? ui.ManualListeningHint : ui.ListeningHint,
             VoiceState.Recognizing => ui.RecognizingHint,
-            _ => file == null ? ui.Hint : ui.ActionHint
+            _ => IdleHint
         };
         MicButton.ToolTip = voiceState == VoiceState.Idle ? ui.MicTooltip : ui.MicStopTooltip;
         AutomationProperties.SetName(MicButton, (string)MicButton.ToolTip);
@@ -357,7 +339,7 @@ public partial class Palette : Window
     {
         try
         {
-            var wav = await Record(cts.Token, control, level =>
+            var wav = await Record!(cts.Token, control, level =>
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (voiceCts == cts && voiceState == VoiceState.Listening)
@@ -374,15 +356,8 @@ public partial class Palette : Window
             StopListening();
             if (!string.IsNullOrWhiteSpace(text))
             {
-                syncingQuery = true;
-                try
-                {
-                    Query.Text = text;
-                    Query.CaretIndex = text.Length;
-                    Hint.Visibility = Visibility.Hidden;
-                    FocusTile(-1);
-                }
-                finally { syncingQuery = false; }
+                if (Adjusting) card = null;
+                SetQuery(text);
                 Refresh();
             }
         }
@@ -396,18 +371,31 @@ public partial class Palette : Window
         }
     }
 
+    /// <summary>Changes the text without starting a search. Call Refresh afterwards.</summary>
+    void SetQuery(string text)
+    {
+        syncingQuery = true;
+        try
+        {
+            Query.Text = text;
+            Query.CaretIndex = text.Length;
+            Hint.Visibility = text == "" ? Visibility.Visible : Visibility.Hidden;
+        }
+        finally { syncingQuery = false; }
+    }
+
     void QueryChanged(object sender, TextChangedEventArgs e)
     {
         if (syncingQuery) return;
         StopListening();
         Hint.Visibility = Query.Text == "" ? Visibility.Visible : Visibility.Hidden;
-        if (Query.Text.Length != 0) FocusTile(-1);
         CancelPrediction();
-        Adjusting = false;
+        bool leaving = Adjusting;
+        if (leaving) card = null;
         Error.Visibility = Visibility.Collapsed;
         pending = true;
-        Results.IsHitTestVisible = Editor.IsHitTestVisible = false;
-        if (Shelf.IsVisible || Query.Text.Length <= 1 || Environment.TickCount64 - lastSearch >= 200)
+        Results.IsHitTestVisible = false;
+        if (leaving || Categories.IsVisible || Query.Text.Length <= 1 || Environment.TickCount64 - lastSearch >= 200)
         {
             Refresh();
             return;
@@ -422,21 +410,24 @@ public partial class Palette : Window
         copyGeneration++;
         timer.Stop();
         CancelPrediction();
-        Adjusting = false;
         lastSearch = Environment.TickCount64;
-        bool recent = Home && showRecent;
-        var hits = file == null && !recent ? Search.FindScored(Query.Text) : Array.Empty<SearchHit>();
-        items = recent ? UsageHistory.RecentCommands() :
-            file != null ? ActionCatalog.ForFile(file.FilePath, Query.Text) : hits.Select(x => x.Item).ToArray();
+        bool search = card == null && !Home;
+        var hits = search ? Search.FindScored(Query.Text) : [];
+        items = file != null ? ActionCatalog.ForFile(file.FilePath, Query.Text)
+            : Adjusting ? []
+            : search ? hits.Select(x => x.Item).ToArray()
+            : tab == HomeTab.Recent ? UsageHistory.Recent()
+            : tab == HomeTab.Frequent ? UsageHistory.Frequent()
+            : UsageHistory.Pinned();
         copiedVerbOverride = null;
         pending = false;
         var painted = Results.Items.Cast<Row>().Select(x => x.Item).ToArray();
         preview = [];
-        Results.IsHitTestVisible = Editor.IsHitTestVisible = true;
+        Results.IsHitTestVisible = true;
         Error.Visibility = Visibility.Collapsed;
         UpdateSelection();
         UpdateHome();
-        if (recent || file != null)
+        if (!search)
         {
             answeredQuery = null;
             RenderRows();
@@ -458,13 +449,13 @@ public partial class Palette : Window
                 answeredQuery = null;
                 if (EnableWebFallback && Search.BuildWebFallback(Query.Text) is { } web) preview = [web];
             }
-            Results.IsHitTestVisible = Editor.IsHitTestVisible = false;
+            Results.IsHitTestVisible = false;
         }
         else
         {
             if (items.Length == 0 && EnableWebFallback)
                 ApplyWebFallback();
-            answeredQuery = items.Length > 0 && !Home ? Query.Text : null;
+            answeredQuery = items.Length > 0 ? Query.Text : null;
         }
         RenderRows();
         if (waitingForModel)
@@ -504,10 +495,10 @@ public partial class Palette : Window
     {
         var ml = await Predict!(text, token);
         if (token.IsCancellationRequested || Query.Text != text) return;
-        Results.IsHitTestVisible = Editor.IsHitTestVisible = true;
+        Results.IsHitTestVisible = true;
         preview = [];
         var merged = ml.Length > 0 ? Search.Merge(lexical, ml) : lexical;
-        if (merged.Length > 0 && (Adjusting || merged.SequenceEqual(lexical))) return;
+        if (merged.Length > 0 && merged.SequenceEqual(lexical)) return;
         items = merged.Select(x => x.Item).ToArray();
         UpdateSelection();
         if (items.Length == 0 && EnableWebFallback)
@@ -519,85 +510,42 @@ public partial class Palette : Window
     void RenderRows()
     {
         var shown = Shown;
-        Rule.Visibility = shown.Length == 0 && file == null && !Home ? Visibility.Collapsed : Visibility.Visible;
-        MoveSelection();
+        int volume = Array.FindIndex(shown, item => item.SupportsPercent);
+        if (volume >= 0) shown[volume] = DescribeLevel(shown[volume]);
+        Rule.Visibility = shown.Length == 0 && card == null && !Home ? Visibility.Collapsed : Visibility.Visible;
         while (Results.Items.Count > shown.Length)
             Results.Items.RemoveAt(Results.Items.Count - 1);
         for (int index = 0; index < shown.Length; index++)
         {
             var item = shown[index];
-            bool isSelected = index == selected && tileIndex < 0;
-            string verb = isSelected && copiedVerbOverride != null
-                ? copiedVerbOverride
-                : isSelected && Adjusting && item.SupportsPercent
-                    ? item.ApplyVerb
-                    : item.Verb;
+            bool isSelected = index == selected;
+            string verb = isSelected && copiedVerbOverride != null ? copiedVerbOverride : file != null ? item.Kind : item.Verb;
             if (index < Results.Items.Count && Results.Items[index] is Row existing &&
                 Identity(existing.Item) == Identity(item))
             {
-                existing.Update(item, isSelected, verb);
+                existing.Update(item, isSelected, verb, LineHeight);
+                LoadArt(existing);
                 continue;
             }
-            var row = new Row(item, isSelected, verb);
+            var row = new Row(item, isSelected, verb, LineHeight);
             if (index == Results.Items.Count) Results.Items.Add(row);
             else Results.Items[index] = row;
+            LoadArt(row);
         }
-        Editor.Visibility = Visibility.Collapsed;
-        if (shown.Length > 0)
-        {
-            var current = shown[selected];
-            if (current.IsRelativePercent && current.Percent == null)
-            {
-                try
-                {
-                    current = current with { Percent = current.ResolveRelativePercent(ReadVolume()) };
-                    shown[selected] = current;
-                }
-                catch (Exception)
-                {
-                    ShowError(Localization.Ui.ErrorReadVolume);
-                }
-            }
-            if (current.Percent is int level)
-            {
-                Volume.Value = level;
-                Level.Text = $"{level} %";
-                Editor.Visibility = Visibility.Visible;
-            }
-        }
+        MoveSelection();
         UpdateFooter();
     }
 
-    void VolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    // "Audio · 40 %", or "Audio · 40 → 50 %" when Enter changes the level.
+    Suggestion DescribeLevel(Suggestion item)
     {
-        int percent = (int)e.NewValue;
-        Level.Text = $"{percent} %";
-        if (!Adjusting || Editor.Visibility != Visibility.Visible) return;
-        items[selected] = items[selected] with { Percent = percent };
-        UpdateFooter();
-        if (items[selected].IsRelativePercent) return;
-        syncingQuery = true;
         try
         {
-            Query.Text = Regex.IsMatch(Query.Text, "[0-9]+")
-                ? Regex.Replace(Query.Text, "[0-9]+", percent.ToString())
-                : $"{Query.Text.Trim()} {percent}".Trim();
-            Query.CaretIndex = Query.Text.Length;
+            int now = ReadVolume();
+            if (item.IsRelativePercent) item = item with { Percent = item.ResolveRelativePercent(now) };
+            return item with { Subtitle = $"{item.Kind} · {now}{(item.Percent is int next ? $" → {next}" : "")} %" };
         }
-        finally { syncingQuery = false; }
-    }
-
-    void StartAdjusting(object sender, MouseButtonEventArgs e) => Adjusting = true;
-
-    void Adjust()
-    {
-        if (items[selected].Percent == null)
-        {
-            try { items[selected] = items[selected] with { Percent = ReadVolume() }; }
-            catch (Exception) { ShowError(Localization.Ui.ErrorReadVolume); return; }
-            RenderRows();
-        }
-        Adjusting = true;
+        catch (Exception) { return item; } // Confirm reports a device that cannot be read
     }
 
     void KeyPressed(object sender, KeyEventArgs e)
@@ -629,21 +577,7 @@ public partial class Palette : Window
             BackspaceDigit();
             return;
         }
-        if (e.Key is not (Key.Enter or Key.Up or Key.Down or Key.Tab or Key.Left or Key.Right)) return;
-        if (e.Key is Key.Left or Key.Right && !Adjusting)
-        {
-            // When the slider is already visible and the caret is at the end of the query,
-            // pressing Right enters adjustment mode immediately.
-            if (e.Key == Key.Right && Editor.Visibility == Visibility.Visible && Query.CaretIndex == Query.Text.Length)
-            {
-                e.Handled = true;
-                if (pending) Refresh();
-                if (items.Length == 0 || Editor.Visibility != Visibility.Visible) return;
-                Adjust();
-                Navigate(Key.Right, e.IsRepeat);
-            }
-            return;
-        }
+        if (e.Key is not (Key.Enter or Key.Up or Key.Down or Key.Tab) && !(Adjusting && e.Key is (Key.Left or Key.Right))) return;
         e.Handled = true;
         Navigate(e.Key, e.IsRepeat);
     }
@@ -657,85 +591,49 @@ public partial class Palette : Window
 
     void TextEntered(object sender, TextCompositionEventArgs e)
     {
-        if (!Adjusting || Editor.Visibility != Visibility.Visible || string.IsNullOrEmpty(e.Text)) return;
+        if (!Adjusting || string.IsNullOrEmpty(e.Text)) return;
         if (e.Text.All(char.IsDigit))
         {
             e.Handled = true;
             ApplyTypedDigits(e.Text);
         }
         else
-        {
-            // Typing non-digit text exits argument mode so the user can edit the query freely.
-            Adjusting = false;
-        }
-    }
-
-    internal void ApplyTypedDigits(string digits)
-    {
-        if (!Adjusting || Editor.Visibility != Visibility.Visible) return;
-        foreach (char ch in digits)
-        {
-            if (!char.IsDigit(ch)) continue;
-            string next = digitBuffer + ch;
-            if (int.TryParse(next, out int val) && val <= 100)
-            {
-                digitBuffer = next;
-                Volume.Value = val;
-            }
-            else
-            {
-                digitBuffer = ch.ToString();
-                Volume.Value = ch - '0';
-            }
-        }
-    }
-
-    internal void BackspaceDigit()
-    {
-        if (!Adjusting || Editor.Visibility != Visibility.Visible) return;
-        if (digitBuffer.Length == 0)
-            digitBuffer = ((int)Volume.Value).ToString();
-        digitBuffer = digitBuffer.Length > 1 ? digitBuffer[..^1] : "";
-        Volume.Value = digitBuffer.Length > 0 && int.TryParse(digitBuffer, out int val) ? val : 0;
+            CloseCard(restoreQuery: false); // Other text starts a new search
     }
 
     internal void Navigate(Key key, bool repeat = false)
     {
         if (pending) Refresh();
+        if (Adjusting)
+        {
+            if (key == Key.Enter)
+            {
+                if (!repeat) Confirm();
+            }
+            else if (key != Key.Tab)
+                Volume.Value += (key is Key.Right or Key.Up ? 1 : -1) * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 5 : 1);
+            return;
+        }
+        // Pressing Up on an empty query at row 0 recalls the last executed command.
+        if (key == Key.Up && card == null && Query.Text == "" && selected == 0 && UsageHistory.RecentQueries.Count > 0)
+        {
+            historyIndex = Math.Min(historyIndex + 1, UsageHistory.RecentQueries.Count - 1);
+            SetQuery(UsageHistory.RecentQueries[historyIndex]);
+            Refresh();
+            return;
+        }
         if (items.Length == 0) return;
 
         if (key == Key.Enter)
         {
             if (!repeat) Confirm();
         }
-        else if (key == Key.Tab && items[selected].SupportsPercent)
+        else if (key == Key.Tab)
         {
-            if (Adjusting) Adjusting = false;
-            else Adjust();
-        }
-        else if (Adjusting)
-        {
-            digitBuffer = "";
-            Volume.Value += (key is Key.Right or Key.Up ? 1 : -1) * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 5 : 1);
+            if (!repeat && (items[selected].SupportsPercent || items[selected].OpensCard)) OpenItem(items[selected], adjust: true);
         }
         else if (key is Key.Down or Key.Up)
         {
-            // Pressing Up on an empty query at row 0 recalls the last executed command.
-            if (key == Key.Up && Query.Text == "" && selected == 0 && UsageHistory.RecentQueries.Count > 0)
-            {
-                historyIndex = Math.Min(historyIndex + 1, UsageHistory.RecentQueries.Count - 1);
-                var recalled = UsageHistory.RecentQueries[historyIndex];
-                Query.Text = recalled;
-                Query.CaretIndex = recalled.Length;
-                Refresh();
-                return;
-            }
-            if (items.Length == 1 && Editor.Visibility == Visibility.Visible)
-            {
-                Adjust();
-                Volume.Value += (key == Key.Up ? 1 : -1) * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 5 : 1);
-                return;
-            }
             selected = (selected + (key == Key.Down ? 1 : -1) + items.Length) % items.Length;
             pinned = Identity(items[selected]);
             Error.Visibility = Visibility.Collapsed;
@@ -745,11 +643,9 @@ public partial class Palette : Window
 
     void RowClick(object sender, RoutedEventArgs e)
     {
-        FocusTile(-1);
         var row = (Row)((Button)sender).DataContext;
         int index = Array.FindIndex(items, x => Identity(x) == Identity(row.Item));
         if (pending || index < 0) return;
-        if (index != selected) Adjusting = false;
         selected = index;
         pinned = Identity(row.Item);
         Confirm();
@@ -758,39 +654,45 @@ public partial class Palette : Window
     internal void Confirm()
     {
         if (pending) Refresh();
-        if (items.Length == 0) return;
-        var item = items[selected];
-        if (item.SupportsPercent)
+        if (Adjusting)
         {
-            // Enter #1 enters argument adjustment mode when no explicit absolute value was typed.
-            if (item.Percent == null || (item.IsRelativePercent && !Adjusting))
-            {
-                Adjust();
-                return;
-            }
-            item = item with { Percent = (int)Volume.Value };
+            if (!typedLevel || ApplyLevel()) Dismiss();
         }
+        else if (items.Length > 0) OpenItem(items[selected]);
+    }
+
+    /// <summary>Does what the row says: opens a card or runs the action. With adjust, a typed volume opens its card first.</summary>
+    void OpenItem(Suggestion item, bool adjust = false)
+    {
+        if (item.OpensCard) { OpenFileCard(item); return; }
+        if (!item.SupportsPercent || item is { IsRelativePercent: false, Percent: not null } && !adjust) { Run(item); return; }
+        int now;
+        try { now = ReadVolume(); }
+        catch (Exception) { ShowError(Localization.Ui.ErrorReadVolume); return; }
+        int level = item.IsRelativePercent ? item.ResolveRelativePercent(now) : item.Percent ?? now;
+        OpenVolumeCard(item, level, typed: level != now);
+        // Enter on "louder" applies it and leaves the slider open for more.
+        if (item.IsRelativePercent && !adjust) ApplyLevel();
+    }
+
+    void Run(Suggestion item)
+    {
         try
         {
-            if (file != null && !RecentFiles.Available(file.FilePath))
+            if (item.Id is Command.CopyFile or Command.OpenFile or Command.RevealFile && !RecentFiles.Available(item.Payload!))
             {
                 ShowError(Localization.Ui.MissingFile);
                 return;
             }
             Execute(item);
-            if (file == null && RecordUsageHistory)
-                UsageHistory.Record(item, Query.Text);
+            if (RecordUsageHistory) UsageHistory.Record(item, file == null ? Query.Text : "");
             if (item.ShowsCopyFeedback && IsVisible)
             {
                 copiedVerbOverride = Localization.Ui.CopiedLabel;
                 RenderRows();
-                bool restore = item.RestoreFocus;
-                _ = DismissAfterCopyFlashAsync(restore);
+                _ = DismissAfterCopyFlashAsync(item.RestoreFocus);
             }
-            else
-            {
-                Dismiss(item.RestoreFocus);
-            }
+            else Dismiss(item.RestoreFocus);
         }
         catch (Exception)
         {

@@ -1,6 +1,6 @@
 # Actions · Architecture
 
-Actions is a standalone Windows app in C# (.NET 10, zero NuGet dependencies). Two optional local engines run beside it and unload after three idle minutes: a Python intent worker and the native `whisper.cpp` server. **English is the built-in core.** Other languages are overlays in `locales/*.json`.
+Actions is a standalone Windows app in C# (.NET 10, zero NuGet dependencies). A Python intent worker runs beside it and unloads after three idle minutes. A build with `-p:Voice=true` adds the native `whisper.cpp` server. **English is the built-in core.** Other languages are overlays in `locales/*.json`.
 
 ## Layers
 
@@ -29,4 +29,5 @@ Each module describes itself above its main type. `<summary>` says what it is fo
 
 - [suggest.py](suggest.py) serves the fine-tuned intent model from `.model/intent/`, which [prepare_model.py](prepare_model.py) writes. The installer packages both. See [ML](ML.md).
 - [Installer/](Installer/ActionsSetup.csproj) and [build-installer.ps1](build-installer.ps1) produce the per-user `ActionsSetup.exe`. A new assembly must be added to the staging step of the script.
+- Voice input sits in `*.Voice.cs`, `VoiceCapture.cs`, `VoiceDiagnostics.cs` and `LocalWhisper.cs`. `Actions.csproj` leaves them out by default, and partial methods connect them when present.
 - Settings, pins and history live in `%LocalAppData%\Actions`.

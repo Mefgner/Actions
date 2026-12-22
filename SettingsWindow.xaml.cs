@@ -1,5 +1,4 @@
 using System;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -9,24 +8,20 @@ namespace Actions;
 public partial class SettingsWindow : Window
 {
     readonly Action<ShortcutPreset> switchShortcut;
-    readonly LocalWhisper? whisper;
     readonly Action refreshTray;
-    CancellationTokenSource? micTestCts;
     bool loading = true;
 
     readonly Func<bool, bool> setDoubleAltEnabled;
 
-    internal SettingsWindow(ShortcutPreset currentShortcut, Action<ShortcutPreset> switchShortcut, LocalWhisper? whisper,
+    internal SettingsWindow(ShortcutPreset currentShortcut, Action<ShortcutPreset> switchShortcut,
         Action refreshTray, bool doubleAltEnabled, Func<bool, bool> setDoubleAltEnabled)
     {
         this.switchShortcut = switchShortcut;
-        this.whisper = whisper;
         this.refreshTray = refreshTray;
         this.setDoubleAltEnabled = setDoubleAltEnabled;
         InitializeComponent();
         DisplayShortcut(currentShortcut, doubleAltEnabled);
         LoadValues();
-        Closed += (_, _) => StopMicTest();
         loading = false;
     }
 
@@ -105,36 +100,6 @@ public partial class SettingsWindow : Window
         }
 
         StartupBox.IsChecked = StartupManager.IsStartupEnabled();
-
-        if (whisper is { IsAvailable: true })
-        {
-            VoiceCard.Visibility = Visibility.Visible;
-            AutoListenBox.IsChecked = UserSettings.LoadAutoListen();
-
-            MicBox.Items.Clear();
-            int savedMic = UserSettings.LoadMicDeviceIndex();
-            var defItem = new ComboBoxItem { Content = "System default microphone", Tag = -1 };
-            MicBox.Items.Add(defItem);
-            if (savedMic == -1) MicBox.SelectedItem = defItem;
-            var devices = VoiceCapture.ListInputDevices();
-            for (int i = 0; i < devices.Length; i++)
-            {
-                var item = new ComboBoxItem { Content = devices[i], Tag = i };
-                MicBox.Items.Add(item);
-                if (savedMic == i) MicBox.SelectedItem = item;
-            }
-            if (MicBox.SelectedItem == null) MicBox.SelectedItem = defItem;
-
-            VoiceModelBox.Items.Clear();
-            foreach (var m in whisper.AvailableModels)
-            {
-                var item = new ComboBoxItem { Content = m.Label, Tag = m.Id };
-                VoiceModelBox.Items.Add(item);
-                if (whisper.ActiveModel?.Id.Equals(m.Id, StringComparison.OrdinalIgnoreCase) == true)
-                    VoiceModelBox.SelectedItem = item;
-            }
-            VoiceModelBox.IsEnabled = whisper.AvailableModels.Count > 1;
-        }
     }
 
     void ShortcutChanged(object sender, SelectionChangedEventArgs e)
@@ -181,70 +146,6 @@ public partial class SettingsWindow : Window
         if (loading) return;
         StartupManager.SetStartupEnabled(StartupBox.IsChecked == true);
         refreshTray();
-    }
-
-    void AutoListenChanged(object sender, RoutedEventArgs e)
-    {
-        if (loading) return;
-        UserSettings.SaveAutoListen(AutoListenBox.IsChecked == true);
-        refreshTray();
-    }
-
-    void MicChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (loading) return;
-        if (MicBox.SelectedItem is ComboBoxItem { Tag: int id })
-        {
-            UserSettings.SaveMicDeviceIndex(id);
-            if (micTestCts != null)
-            {
-                StopMicTest();
-                StartMicTest();
-            }
-        }
-    }
-
-    void TestMicClick(object sender, RoutedEventArgs e)
-    {
-        if (micTestCts != null) StopMicTest();
-        else StartMicTest();
-    }
-
-    void StartMicTest()
-    {
-        StopMicTest();
-        int deviceId = MicBox.SelectedItem is ComboBoxItem { Tag: int id } ? id : -1;
-        var cts = new CancellationTokenSource();
-        micTestCts = cts;
-        TestMicBtn.Content = "Stop Test";
-        _ = VoiceCapture.MonitorLevelAsync(deviceId, level =>
-            Dispatcher.BeginInvoke(() =>
-            {
-                if (micTestCts == cts)
-                    MicMeterFill.Width = Math.Max(4, MicMeterHost.ActualWidth * level);
-            }), cts.Token);
-    }
-
-    void StopMicTest()
-    {
-        if (micTestCts != null)
-        {
-            micTestCts.Cancel();
-            micTestCts.Dispose();
-            micTestCts = null;
-        }
-        TestMicBtn.Content = "Test Mic";
-        MicMeterFill.Width = 0;
-    }
-
-    void VoiceModelChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (loading || whisper == null) return;
-        if (VoiceModelBox.SelectedItem is ComboBoxItem { Tag: string id })
-        {
-            whisper.SetModel(id);
-            refreshTray();
-        }
     }
 
     void DoneClick(object sender, RoutedEventArgs e) => Close();

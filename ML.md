@@ -53,6 +53,8 @@ Result with E23: **~148 MiB Working Set (~123 MiB Private)** while active, again
 
 ## 2. Offline Voice Input (Native `whisper.cpp`)
 
+**Not in the default build.** Build with `-p:Voice=true` to include it. See the [decision](Project_Log/models.md#2026-12-22--voice-input-left-out-of-the-build).
+
 ### Why `whisper.cpp` (and Why `Base` Minimum)
 - **Why `whisper.cpp` over `faster-whisper` or `sherpa-onnx` Whisper:** `faster-whisper` pulls Python + CTranslate2 + PyAV/FFmpeg (~120–180 MB dependencies, ~200–500 MB RAM). `sherpa-onnx` Whisper Base INT8 uses ~160–180 MB on disk and ~400–600 MB RAM. Native `whisper-server.exe` + `ggml*.dll` is ~2.5 MB zipped with zero Python/FFmpeg overhead.
 - **Why not `SenseVoiceSmall` or `Moonshine` for multilingual RU+EN:** `SenseVoiceSmall` officially supports only `zh/en/ja/ko/yue` (not Russian); `Moonshine` tiny checkpoints are monolingual per language with no Russian checkpoint.

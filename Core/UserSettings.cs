@@ -35,7 +35,6 @@ internal static class UserSettings
     public static bool ShowFiles => !string.Equals(ReadSetting("showFiles"), "false", StringComparison.OrdinalIgnoreCase);
     public static void SaveShowFiles(bool value) => WriteSetting("showFiles", value ? "true" : "false");
     public static string LoadPins() => ReadSetting("pins") ?? "";
-    public static void SavePins(string ids) => WriteSetting("pins", ids);
 
     public static string LoadVoiceModel() => ReadSetting("voiceModel") ?? "base";
 

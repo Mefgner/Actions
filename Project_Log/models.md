@@ -11,9 +11,16 @@
 - **Verified.** The user tried the build with this model, the search fixes and the Core split live on 2026-12-22 and reported that everything works.
 - **Shipping.** Setup 0.3.0 packages E23. An update removes the files of the first model, about 64 MB. The old weights and `pack_model.py` are gone from the repository.
 
+## 2026-12-22 · Voice input left out of the build
+
+**Accepted and implemented.** The app and Setup no longer contain voice input. The code and its place in the window stay, because the user wants to rework or finish it.
+
+- **Consequence.** `-p:Voice=true` brings it back for a build, and `build-installer.ps1 -WithVoice` for a package. Setup offers voice only when its package has the files. An update removes an installed voice folder.
+- **Verified.** Both variants build without warnings and pass `--check`. Microphone recording was not retested.
+
 ## 2026-12-22 · Voice engine work paused
 
-**Accepted · Pause.** Stop voice development for now. Optional Whisper input and the three recording modes stay in the app. The unfinished NVIDIA Parakeet engine, phrase recorder and engine comparison stay on the `voice-input` branch. The planned 60 recordings are cancelled.
+**Accepted · Pause.** Stop voice development for now. Optional Whisper input was to stay in the app, which the entry above replaces. The unfinished NVIDIA Parakeet engine, phrase recorder and engine comparison stay on the `voice-input` branch. The planned 60 recordings are cancelled.
 
 - **Reason.** The user doubts that local speech recognition is good enough yet, and voice input has to be reliable to be useful. Keyboard use does not depend on it.
 - **Evidence.** The engine comparison is unfinished. Seven test clips had weak initial consonants, probably from Windows noise suppression, so they cannot rank engines. In silence 73% of samples from the normal microphone path were zero, against 1% in raw mode.

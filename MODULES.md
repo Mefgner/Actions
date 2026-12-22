@@ -9,31 +9,36 @@ Look up the module you need, then read the `<remarks>` above its main type: they
 - [ActionCatalog](Core/ActionCatalog.cs): Every built-in action: title, aliases, model commands, focus policy and what runs. Uses IDesktop, Localization.
 - [AppIndex](Core/AppIndex.cs): Installed apps that search can offer. StartMenu fills it on Windows.
 - [AppPaths](Core/AppPaths.cs): Finds the repository root during development.
+- [FileIndex](Core/FileIndex.cs): Files that search and Recent can offer, newest first. RecentFiles fills it on Windows.
 - [IDesktop](Core/IDesktop.cs): Everything an action can do outside Core. The app implements it with Windows APIs.
 - [InlineTools](Core/InlineTools.cs): Evaluates formulas, percentages, unit conversions, hex, colors and UUIDs typed into the palette.
 - [Localization](Core/Localization.cs): Loads language packs from locales/*.json over the English core and resolves UI strings and aliases. Uses AppPaths, UserSettings.
-- [Search](Core/Search.cs): Turns typed text into at most three ranked suggestions and merges model predictions into them. Uses ActionCatalog, AppIndex, InlineTools, Localization, UsageHistory, WebTools.
-- [UsageHistory](Core/UsageHistory.cs): Ranks home suggestions by use, keeps pins and recalls recent queries. Uses ActionCatalog, UserSettings.
+- [Search](Core/Search.cs): Turns typed text into at most three ranked commands and apps, plus matching files, and merges model predictions into them. Uses ActionCatalog, AppIndex, FileIndex, InlineTools, Localization, UsageHistory, WebTools.
+- [UsageHistory](Core/UsageHistory.cs): Fills Recent, Frequent and Pinned with commands, programs and files, and recalls recent queries. Uses ActionCatalog, AppIndex, FileIndex, UserSettings.
 - [UserSettings](Core/UserSettings.cs): Reads and writes user preferences in %LocalAppData%\Actions\settings.json. Uses AppPaths.
 - [WebTools](Core/WebTools.cs): Recognizes URLs, local paths and web search prefixes, and builds search engine links. Uses UserSettings.
 
 ## App
 
-- [App](App.xaml.cs): Starts the single instance and wires the palette, hotkeys, tray, model and voice together. Uses Checks, DoubleAltGesture, LocalModel, LocalWhisper, Localization, Palette, ScenarioChecks, SettingsWindow, ShortcutPresets, StartMenu, StartupManager, ThemeManager, UserSettings, VoiceDiagnostics, WindowsActions.
-- [Checks](Checks.cs): Automated checks behind --check, --check-model and --check-window, with rendered snapshots. Uses ActionCatalog, AppIndex, DoubleAltGesture, IDesktop, LocalModel, LocalWhisper, Localization, Palette, RecentFiles, Search, SettingsWindow, ShortcutPresets, ThemeManager, UsageHistory, UserSettings, VoiceCapture, WindowsActions.
+- [App](App.xaml.cs): Starts the single instance and wires the palette, hotkeys, tray and model together. Uses Checks, DoubleAltGesture, LocalModel, Localization, Palette, ScenarioChecks, SettingsWindow, ShortcutPresets, StartMenu, StartupManager, ThemeManager, UserSettings, WindowsActions.
+- [App.Voice](App.Voice.cs): Connects offline voice input to the palette, tray and settings. Left out of the default build. Uses LocalWhisper, Localization, Palette, SettingsWindow, UserSettings, VoiceCapture, VoiceDiagnostics.
+- [CaptureControl](CaptureControl.cs): Lets the user decide when a live capture ends. One instance serves one capture.
+- [Checks](Checks.cs): Automated checks behind --check, --check-model and --check-window, with rendered snapshots. Uses ActionCatalog, AppIndex, CaptureControl, DoubleAltGesture, FileIndex, IDesktop, LocalModel, Localization, Palette, Palette.Home, RecentFiles, Search, SettingsWindow, ShortcutPresets, ThemeManager, UsageHistory, UserSettings, WindowsActions.
+- [Checks.Voice](Checks.Voice.cs): Checks for voice recording and transcripts. Left out of the default build. Uses LocalWhisper, VoiceCapture.
 - [DoubleAltGesture](DoubleAltGesture.cs): Recognizes two released left Alt taps with no keyboard input between them.
 - [GraphiteIcons](GraphiteIcons.cs): Command glyphs as vector geometry on a 24-unit grid.
 - [LocalModel](LocalModel.cs): Runs the Python intent worker over stdio JSON and unloads it when idle. Uses Search.
 - [LocalWhisper](LocalWhisper.cs): Runs the optional whisper.cpp server for speech recognition and unloads it when idle. Uses AppPaths, UserSettings.
-- [Palette](Palette.xaml.cs): The palette window: input, debounced search, adjustment, voice states and confirmation. Uses ActionCatalog, GraphiteIcons, Localization, RecentFiles, Search, ShortcutPresets, UsageHistory, VoiceCapture, WindowsActions.
-- [Palette.Home](Palette.Home.cs): The palette's file shelf, selection bar and pinned and recent commands. Uses ActionCatalog, GraphiteIcons, Localization, RecentFiles, UsageHistory, UserSettings.
-- [RecentFiles](RecentFiles.cs): Finds recent documents or the latest downloads and loads their thumbnails in the background. Uses WindowsActions.
+- [Palette](Palette.xaml.cs): The palette window: input, debounced search, adjustment, voice states and confirmation. Uses ActionCatalog, CaptureControl, GraphiteIcons, Localization, RecentFiles, Search, ShortcutPresets, UsageHistory, WindowsActions.
+- [Palette.Home](Palette.Home.cs): The palette's sections, the opened card of a file or the volume, pins, dragging and the footer. Uses ActionCatalog, FileIndex, GraphiteIcons, Localization, RecentFiles, UsageHistory, UserSettings.
+- [RecentFiles](RecentFiles.cs): Fills FileIndex with recent and personal files and loads their thumbnails in the background. Uses FileIndex, WindowsActions.
 - [ScenarioChecks](ScenarioChecks.cs): Runs tests/scenarios.json through search and the model without a window. Uses ActionCatalog, AppIndex, AppPaths, LocalModel, Localization, Search, StartMenu, UsageHistory.
-- [SettingsWindow](SettingsWindow.xaml.cs): The settings dialog. Uses LocalWhisper, Localization, ShortcutPresets, StartupManager, ThemeManager, UserSettings, VoiceCapture, WebTools.
+- [SettingsWindow](SettingsWindow.xaml.cs): The settings dialog. Uses Localization, ShortcutPresets, StartupManager, ThemeManager, UserSettings, WebTools.
+- [SettingsWindow.Voice](SettingsWindow.Voice.cs): The voice card in the settings dialog. Left out of the default build. Uses LocalWhisper, UserSettings, VoiceCapture.
 - [ShortcutPresets](ShortcutPresets.cs): Hotkey presets and the order to try when one is taken. Uses Localization.
 - [StartMenu](StartMenu.cs): Scans Start Menu shortcuts into AppIndex. Uses AppIndex, Localization.
 - [StartupManager](StartupManager.cs): Registers startup at sign-in, the Start Menu shortcut and uninstall for the current user. Uses Localization.
 - [ThemeManager](ThemeManager.cs): Applies light, dark or system colors to the WPF resources. Uses UserSettings.
-- [VoiceCapture](VoiceCapture.cs): Records 16 kHz speech from the microphone, finds where it ends and normalizes the level. Uses UserSettings.
+- [VoiceCapture](VoiceCapture.cs): Records 16 kHz speech from the microphone, finds where it ends and normalizes the level. Uses CaptureControl, UserSettings.
 - [VoiceDiagnostics](VoiceDiagnostics.cs): Records one phrase and reports every voice stage for --check-voice. Uses LocalModel, LocalWhisper, Search, VoiceCapture.
 - [WindowsActions](WindowsActions.cs): Implements IDesktop: shell, audio, clipboard, theme and lock through Windows APIs. Uses ActionCatalog, IDesktop, ThemeManager.

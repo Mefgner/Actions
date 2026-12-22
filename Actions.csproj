@@ -11,7 +11,12 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <NuGetAudit>false</NuGetAudit>
     <DefaultItemExcludes>$(DefaultItemExcludes);Core\**;Installer\**;ParakeetWorker\**;dist\**</DefaultItemExcludes>
+    <!-- Voice input is being reworked. Build with -p:Voice=true to include it. -->
+    <Voice>false</Voice>
   </PropertyGroup>
+  <ItemGroup Condition="'$(Voice)' != 'true'">
+    <Compile Remove="*.Voice.cs;VoiceCapture.cs;VoiceDiagnostics.cs;LocalWhisper.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="Core\Actions.Core.csproj" />
     <Content Include="locales\*.json" CopyToOutputDirectory="PreserveNewest" />

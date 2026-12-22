@@ -5,18 +5,22 @@
 ## Core Flow
 
 1. **Invoke.** Tap left Alt twice or press the configured shortcut (default `Alt + Space`). Either gesture toggles the palette. Typing works immediately during the 110 ms fade-in. The double tap has its own switch in Settings. Holding Alt or using a chord such as `Alt + Tab` cancels the gesture.
-2. **Home & recall.** Pinned commands come first, followed by frequent or recent commands. Hover and click the pin or use `Ctrl + P` on an eligible built-in command. Up to three fit. Press `↑` at the first row to recall your last query.
-   - Quick actions becomes Pinned when all three slots are pinned. Recent lists up to three distinct unpinned built-ins with their last use time, without replaying arguments. An empty history shows a message and no executable row. Click a label or use `Ctrl + Tab`. Typing searches globally and clearing the query returns to the selected category.
-   - The footer describes the selected action before execution. Use its button or `F1` to see the relevant keys instead.
-   - Right-click, hover and click the ellipsis, or press `Shift + F10` on a focused tile for its action menu. Dragging out offers a copy to other apps.
-   - On an empty field, browse up to five files with `←` and `→`. Click or press `Enter` to select one. Choose Copy file, Show in folder or Open file. `Esc` backs out one level.
-   - Typing hides the shelf immediately. In a selected file's context, typing filters its commands. Use Settings to hide the shelf entirely.
-3. **Select.** While the model runs, the last answer or a web search row holds the layout but cannot run. Up to 3 results appear as you type (English core + all installed `locales/*.json` overlays, fuzzy typos, keyboard-layout recovery, installed Start Menu apps, also by a transliterated name or a name with digits, inline math/converters, also after words such as "calculate", URLs, local paths, and ML intent). `↑` `↓` move selection. If no local action or ML intent matches (and the query isn't negated or invalid), a clean **Web Search** fallback row appears. Matching rows update in place. While the model catches up with typing, a retained preview cannot run until the current query resolves.
-4. **Adjust & Confirm.**
-   - **Direct actions:** `Enter` or row click runs the action. Copy actions (calculator, converters, UUID, clean clipboard) flash **`Copied`** briefly before closing.
-   - **Explicit absolute parameters** (`volume 35`): `Enter` applies immediately. Press `Tab` (or `→` at the end of the text, or drag the slider) to tweak first.
-   - **Open or relative parameters** (`volume`, `louder`, `добавить громкости`, `decrease volume by 20`): all resolve into the **single `Volume` command** (no separate `Volume Up`/`Down` clutter). `Enter` #1 enters **Argument Adjustment Mode** (slider highlights, verb changes to `Apply ↵`), where `←` `→`, `↑` `↓` (`Shift` ±5), or **direct digit typing (`0–9`, `Backspace`)** adjust the value. `Enter` #2 applies and closes.
-5. **Voice (Optional).** Available when offline voice input is installed. Spoken text fills the input bar and previews the action. **Voice never executes without explicit `Enter`/click.**
+2. **Home & recall.** Recent, Frequent and Pinned each hold up to five rows of files, commands and programs. `Tab` or a click switches the section. Typing searches everything, and clearing the query returns to the section. Press `↑` at the first row to recall the last query.
+   - Recent mixes new files with what was used here, without replaying arguments. Frequent counts uses. An empty section shows a message and no executable row.
+   - Files come from Windows Recent, Downloads, the desktop and Documents. Only names and dates are read. A switch in Settings turns this off.
+   - Every row names what `Enter` will do. Right-click or `Shift + F10` opens a menu. Drag a file out to offer a copy to another app.
+   - The footer describes the selected action before execution. Its button or `F1` shows the relevant keys instead.
+3. **Select.** Up to three commands and programs appear as you type, then up to five files.
+   - Commands and programs: English core and all installed `locales/*.json` overlays, typos, keyboard-layout recovery, transliterated names, names with digits, inline math and converters, URLs, local paths and ML intent.
+   - Files: every typed word must match the name or extension. Endings, typos, transliteration and the other keyboard layout are forgiven.
+   - While the model runs, the last answer or a web search row holds the layout but cannot run until the current query resolves. If nothing matches and the query isn't negated or invalid, a **Web Search** row appears.
+4. **Act.**
+   - **Direct actions:** `Enter` or a row click runs the action. Copy actions flash **`Copied`** briefly before closing.
+   - **A file** opens a card with Copy file, Open file and Show in folder. Typing filters these actions. `Esc`, or `Backspace` on an empty field, returns to the same row and query.
+   - **Volume** opens a card with a slider. Moving it with the mouse or arrows (`Shift` ±5) applies at once, and `Enter` closes. Typed digits wait for `Enter`, because `100` passes through `1` and `10`.
+   - `louder` or `decrease volume by 20` shows the result as `40 → 50 %`. `Enter` applies it. `→` or `Tab` opens the slider first. `volume 35` works the same way.
+   - **Pin.** The pin is at the right edge of an opened card. `Ctrl + P` and the row menu pin commands, programs and files from anywhere.
+5. **Voice (not in the default build).** [Left out](Project_Log/models.md#2026-12-22--voice-input-left-out-of-the-build) until it is reworked. This describes a build with `-p:Voice=true`. Spoken text fills the input bar and previews the action. **Voice never executes without explicit `Enter`/click.**
    - **Automatic.** With **Auto-listen on open** enabled, opening the bar starts listening and stops after about 0.8 s of silence. Toggle it in the tray or Settings.
    - **Press.** Press `Ctrl + M` or click the Voice pill to start, then press again or use `Enter` to finish. Pauses do not end the recording. It finishes by itself after 30 s.
    - **Hold.** Hold the same key or pill for at least 0.35 s while speaking and release to finish. A press during automatic listening takes over the recording without losing words.

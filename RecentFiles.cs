@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -21,24 +22,7 @@ internal sealed record FileTile(string FilePath, ImageSource? Thumbnail = null, 
     public string Suffix => Path.GetExtension(Name);
     public string Extension => Suffix.TrimStart('.').ToUpperInvariant();
     public bool IsAudio => Extension is "MP3" or "WAV" or "M4A" or "FLAC";
-    public string Meta
-    {
-        get
-        {
-            string? folder = Path.GetFileName(Path.GetDirectoryName(FilePath));
-            if (string.IsNullOrWhiteSpace(folder) || folder.StartsWith('.')) folder = null;
-            string? stamp = null;
-            if (LastWriteUtcSeconds is > 0 and <= 253402300799)
-            {
-                var local = DateTimeOffset.FromUnixTimeSeconds(LastWriteUtcSeconds).LocalDateTime;
-                stamp = local.ToString(local.Date == DateTime.Today ? "HH:mm" : "dd.MM");
-            }
-            if (stamp != null && folder != null) return $"{stamp} · {folder}";
-            if (stamp != null) return string.IsNullOrEmpty(Extension) ? stamp : $"{stamp} · {Extension}";
-            if (folder != null) return folder;
-            return Extension;
-        }
-    }
+    public string Meta => IndexedFile.Describe(FilePath, LastWriteUtcSeconds);
     public string Paper => Extension switch
     {
         "PDF" => "#F96435",
@@ -50,9 +34,7 @@ internal sealed record FileTile(string FilePath, ImageSource? Thumbnail = null, 
     };
 }
 
-internal sealed record FileShelf(FileTile[] Entries, bool Downloads);
-
-/// <summary>Finds recent documents or the latest downloads and loads their thumbnails in the background.</summary>
+/// <summary>Fills FileIndex with recent and personal files and loads their thumbnails in the background.</summary>
 internal static class RecentFiles
 {
     // Only offer ordinary documents and media. Never shell-launch a recent shortcut itself.
@@ -70,7 +52,7 @@ internal static class RecentFiles
         ".mp4", ".mov", ".webm", ".mkv"
     };
 
-    static readonly ConcurrentDictionary<string, ImageSource?> IconCache = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, ImageSource> IconCache = new(StringComparer.OrdinalIgnoreCase);
 
     internal static bool Supported(string path) => Path.IsPathFullyQualified(path)
         && Path.GetPathRoot(path)?.Length == 3 && Extensions.Contains(Path.GetExtension(path));
@@ -89,43 +71,127 @@ internal static class RecentFiles
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
-    public static FileShelf Load(CancellationToken token)
+    const int MaxIndexed = 4000;
+    static readonly ConcurrentDictionary<(string Link, DateTime Written), string> LinkTargets = [];
+
+    /// <summary>
+    /// Lists recent documents, then files in Downloads, on the desktop and in Documents, newest first.
+    /// Reads names and dates only.
+    /// </summary>
+    public static IndexedFile[] Scan(CancellationToken token)
     {
-        var paths = new List<string>(5);
-        var recent = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
-        Collect(recent, true);
-        bool downloads = paths.Count == 0;
-        if (downloads)
-        {
-            try { Collect(WindowsActions.DownloadsPath(), false); }
-            catch (Exception ex) when (ex is IOException or COMException or UnauthorizedAccessException) { }
-        }
-        return new(paths.Select(path =>
+        var found = new Dictionary<string, IndexedFile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var link in Files(Environment.GetFolderPath(Environment.SpecialFolder.Recent), 0, "*.lnk", token)
+            .OrderByDescending(f => f.LastWriteTimeUtc).Take(300))
         {
             token.ThrowIfCancellationRequested();
-            return CreateTile(path);
-        }).ToArray(), downloads);
-
-        void Collect(string directory, bool shortcuts)
-        {
-            if (string.IsNullOrEmpty(directory) || Path.GetPathRoot(directory)?.Length != 3) return;
-            try
-            {
-                if (new DriveInfo(Path.GetPathRoot(directory)!).DriveType != DriveType.Fixed) return;
-                var entries = new DirectoryInfo(directory).EnumerateFiles(shortcuts ? "*.lnk" : "*")
-                    .Where(f => { token.ThrowIfCancellationRequested(); return shortcuts || Supported(f.FullName); })
-                    .OrderByDescending(f => f.LastWriteTimeUtc).Take(80);
-                foreach (var entry in entries)
-                {
-                    token.ThrowIfCancellationRequested();
-                    string path = shortcuts ? LinkTarget(entry.FullName) : entry.FullName;
-                    if (paths.Contains(path, StringComparer.OrdinalIgnoreCase) || !Available(path)) continue;
-                    paths.Add(path);
-                    if (paths.Count == 5) break;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException) { }
+            var path = LinkTargets.GetOrAdd((link.FullName, link.LastWriteTimeUtc), key => LinkTarget(key.Link));
+            if (Available(path)) found.TryAdd(path, new IndexedFile(path, Seconds(link.LastWriteTimeUtc), Used: true));
         }
+
+        string downloads = "";
+        try { downloads = WindowsActions.DownloadsPath(); }
+        catch (Exception ex) when (ex is IOException or COMException or UnauthorizedAccessException) { }
+        foreach (var (folder, depth) in new[]
+        {
+            (downloads, 1),
+            (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), 1),
+            (Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), 3)
+        })
+            foreach (var file in Files(folder, depth, "*", token))
+            {
+                if (found.Count >= MaxIndexed) break;
+                // A copied or downloaded file keeps its old change date but is new here.
+                if (Supported(file.FullName))
+                    found.TryAdd(file.FullName, new IndexedFile(file.FullName,
+                        Seconds(file.LastWriteTimeUtc > file.CreationTimeUtc ? file.LastWriteTimeUtc : file.CreationTimeUtc)));
+            }
+        return found.Values.OrderByDescending(file => file.Seconds).ToArray();
+    }
+
+    static long Seconds(DateTime utc) => new DateTimeOffset(utc).ToUnixTimeSeconds();
+
+    static IEnumerable<FileInfo> Files(string folder, int depth, string pattern, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(folder) || Path.GetPathRoot(folder)?.Length != 3) yield break;
+        IEnumerator<FileInfo> files;
+        try
+        {
+            if (new DriveInfo(Path.GetPathRoot(folder)!).DriveType != DriveType.Fixed || !Directory.Exists(folder)) yield break;
+            files = new DirectoryInfo(folder).EnumerateFiles(pattern, new EnumerationOptions
+            {
+                IgnoreInaccessible = true, RecurseSubdirectories = depth > 0, MaxRecursionDepth = depth,
+                // Offline and reparse points are cloud files. Listing them could start a download.
+                AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.Offline | FileAttributes.ReparsePoint
+            }).GetEnumerator();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { yield break; }
+        using (files)
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                try { if (!files.MoveNext()) yield break; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
+                yield return files.Current;
+            }
+    }
+
+    static readonly ConcurrentDictionary<string, Task<FileTile>> Tiles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The artwork if it is loaded, otherwise the icon of the file's type for the meantime.</summary>
+    internal static FileTile Tile(string path) =>
+        Tiles.TryGetValue(path, out var tile) && tile.IsCompletedSuccessfully ? tile.Result : new FileTile(path, Icon: TryTypeIcon(path));
+
+    /// <summary>Loads the thumbnail or icon away from the UI thread.</summary>
+    internal static Task<FileTile> LoadTile(string path) => Tiles.GetOrAdd(path, key =>
+    {
+        var done = new TaskCompletionSource<FileTile>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ArtRequests.Value.Add(() =>
+        {
+            try { done.SetResult(CreateTile(key)); }
+            catch (Exception ex) { done.SetException(ex); }
+        });
+        return done.Task;
+    });
+
+    static Thread? artThread;
+
+    // Windows drops icons when several threads ask for them at once, so one thread with its own COM apartment does it all.
+    static readonly Lazy<BlockingCollection<Action>> ArtRequests = new(() =>
+    {
+        var requests = new BlockingCollection<Action>();
+        var worker = new Thread(() => { foreach (var request in requests.GetConsumingEnumerable()) request(); })
+        {
+            IsBackground = true, Name = "File artwork"
+        };
+        worker.SetApartmentState(ApartmentState.STA);
+        artThread = worker;
+        worker.Start();
+        return requests;
+    });
+
+    /// <summary>Thumbnails change with the file, so each opening of the palette starts afresh.</summary>
+    internal static void ForgetTiles() => Tiles.Clear();
+
+    static ImageSource? TryTypeIcon(string path)
+    {
+        string type = Path.GetExtension(path);
+        return type == "" ? null : Cached("ext:" + type, "file" + type, false);
+    }
+
+    // A failure is not remembered. The next request may succeed. The window asks here too, so it never waits long.
+    static ImageSource? Cached(string key, string path, bool exists)
+    {
+        if (IconCache.TryGetValue(key, out var known)) return known;
+        bool worker = Thread.CurrentThread == artThread;
+        if (!Monitor.TryEnter(IconCache, worker ? Timeout.Infinite : exists ? 100 : 0)) return null;
+        try
+        {
+            var icon = ExtractShellIcon(path, exists);
+            if (icon != null) IconCache[key] = icon;
+            return icon;
+        }
+        finally { Monitor.Exit(IconCache); }
     }
 
     static string LinkTarget(string name)
@@ -154,7 +220,7 @@ internal static class RecentFiles
         ImageSource? thumb = exists && VisualMediaExtensions.Contains(Path.GetExtension(path))
             ? TryThumbnail(path)
             : null;
-        ImageSource? icon = thumb == null ? TryShellIcon(path, useAttributesFallback: true) : null;
+        ImageSource? icon = thumb == null ? TryShellIcon(path, useAttributesFallback: true) ?? TryTypeIcon(path) : null;
         return new FileTile(path, thumb, written, icon);
     }
 
@@ -167,7 +233,7 @@ internal static class RecentFiles
         string key = exists ? path : "ext:" + Path.GetExtension(path);
         if (!exists && key == "ext:") return null;
 
-        return IconCache.GetOrAdd(key, _ => ExtractShellIcon(path, exists));
+        return Cached(key, path, exists);
     }
 
     static ImageSource? ExtractShellIcon(string path, bool exists)
