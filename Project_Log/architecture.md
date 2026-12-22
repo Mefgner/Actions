@@ -16,6 +16,19 @@
 
 **Not adopted.** Block anchors and a stored project graph, which the author has dropped too. A custom tag format, since C# already has XML comments. `AGENTS.md` in every folder, since Codex loads those only from the root down to its starting folder.
 
+## 2026-12-22 · Agent trial of the new structure
+
+**Verified, no measured gain.** Claude Sonnet 5.6 at medium effort built the same feature in copies of the old and new structures. Hidden tests scored each result.
+
+| Task | Old structure | Contracts and map only | Contracts, map and Core |
+|---|---|---|---|
+| Number words, 37 tests | 37 (1 run) | 37, 37 (2 runs) | 37 (1 run) |
+| Command chains, 93 tests | 93 (1 run) | not run | 92 (1 run) |
+
+Token use was similar on the harder task and lowest for the old structure on the easier one. The missed test was a real bug: a Russian letter was read as a comma in the other keyboard layout.
+
+**Consequences.** At about 7,000 lines the old structure does not hold this model back. One or two runs per cell cannot show small differences. Core is justified by the compiler boundary and by checks without side effects, not by better agent results. Do not add more structure for agents until they start failing on real changes. The trial features were not merged.
+
 ## 2026-12-21 · Self-contained repository
 
 **Accepted.** Actions stands on its own as a project, so its documentation never links outside the repository. A surrounding workspace may link to Actions. [Current work](../CURRENT_WORK.md) preserves unfinished tasks when a session stops early.
