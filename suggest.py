@@ -20,8 +20,8 @@ import unicodedata
 
 HERE = Path(__file__).resolve().parent
 
-# Support both installed mode (./ml/lib) and dev repo mode (../../experiments/.../lib).
-for lib_dir in (HERE / "ml/lib", HERE.parent.parent / "experiments/001-actions/encoders/lib"):
+# Setup installs the libraries into ml/lib. In a source folder prepare_python.py puts them into .python/lib.
+for lib_dir in (HERE / "ml/lib", HERE / ".python/lib"):
     if lib_dir.exists():
         sys.path.insert(0, str(lib_dir))
 

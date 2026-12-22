@@ -1,21 +1,30 @@
 # Actions for Windows
 
-[UX — palette behavior](UX.md) · [UI — style & next steps](UI.md) · [Architecture](Architecture.md) · [Module map](MODULES.md) · [ML & Speech](ML.md) · [Project log](Project_Log/README.md) · [Feature Guideline](ADDING_FEATURES.md)
+A command palette for Windows 10 and 11. Press **Alt + Space**, type what you need and press Enter: open a file by part of its name, start a program, change the volume, switch the theme or calculate something. Then you are back where you were.
 
-First prototype of a command palette for Windows built with WPF (.NET 10 SDK for Windows).
+![Actions with frequent commands](images/home.png)
 
-[Product principles](ABSTRACT.md) · [Open questions](OPEN_QUESTIONS.md) · [Experiments](EXPERIMENTS.md)
+![Setting the volume by typing "volume 35"](images/volume.png)
 
-```powershell
-dotnet build -c Release
-.\bin\Release\net10.0-windows\Actions.exe
-```
+## Download
 
-**Tap left Alt twice** or press **Alt + Space** to open or hide the palette. Type immediately after opening. **Esc** dismisses Actions and returns focus to your previous window.
+**[Download ActionsSetup.exe](https://github.com/Mefgner/Actions/releases)** from the latest release. Nothing else has to be installed, and no administrator rights are needed.
+
+- **Early version.** Expect rough edges. Tell us what you expected and what happened in [Issues](https://github.com/Mefgner/Actions/issues).
+- **Windows warning.** The installer is not signed, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**. Smart App Control can block unsigned programs completely.
+- **Requirements.** 64-bit Windows 11, or Windows 10 version 1903 or later. So far it has been tried only on Windows 11.
+- **Languages.** English and Russian.
+- **Privacy.** Search and the language model run on your computer. Actions sends nothing by itself. A web search or a link opens in your browser.
+
+To remove it, use **Windows Settings → Apps → Installed apps**.
+
+## First steps
+
+Tap left **Alt** twice or press **Alt + Space** to open or hide the palette, and type at once. **Esc** closes it and returns to your previous window.
 
 Choose both shortcuts in **Actions Settings** (type `hotkeys` or use the tray). The primary one is a chord: `Alt`, `Ctrl`, `Ctrl + Alt` or `Ctrl + Shift` with `Space`. The other is a double tap of left `Alt`, `Ctrl`, `AltGr` or `Shift`. Either can be off. If another app uses the chord at startup, Actions tries `Ctrl + Alt + Space`. Launching the executable again shows the running instance. Choose **Quit Actions** from the tray to exit.
 
-## Graphite 0.1
+## The palette
 
 The empty palette shows **Recent**, **Frequent** and **Pinned**. Press `Tab` to switch. Type part of a name to find a file, a program or a command in one list. Each row says what `Enter` will do.
 
@@ -23,17 +32,7 @@ The empty palette shows **Recent**, **Frequent** and **Pinned**. Press `Tab` to 
 
 Pin a file, program or command with the pin in its card, `Ctrl + P` or the right-click menu. Drag a file to another app to offer a copy. Press `F1` or use the footer button to alternate between the effect of the selected action and keyboard hints.
 
-## Installation & Windows Startup
-
-Build the per-user Windows installer (`%LocalAppData%\Programs\Actions`, no admin rights required):
-
-```powershell
-python prepare_python.py
-powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
-.\dist\ActionsSetup\ActionsSetup.exe
-```
-
-`ActionsSetup.exe` is a single file for Windows 10 and 11. It contains .NET and Python, so nothing else has to be installed.
+## Setup
 
 What **Actions Setup** does:
 - Installs Actions, all `locales/*.json` overlays, and the compact local ML worker with its own Python into `%LocalAppData%\Programs\Actions` (fully independent of the source repository).
@@ -64,7 +63,28 @@ What **Actions Setup** does:
 
 Instant fuzzy search in C# handles exact/prefix matches, Damerau–Levenshtein typos, multi-token abbreviations, keyboard-layout recovery, and negation guards. When a query has at least 4 characters and no strong lexical match (`Score < 0.88`), a local CPU MiniLM worker ranks intent candidates and merges them with lexical results (`Search.Merge`). Continuous typing updates roughly every 200 ms (or within 80 ms after a pause); stale responses are discarded.
 
-At runtime, Actions runs a background Python 3.14 process ([suggest.py](suggest.py)) over stdio JSON. It uses a MiniLM fine-tuned for these commands and a small built-in tokenizer, so it needs only `numpy` and `onnxruntime`. After 3 minutes of inactivity, the worker unloads automatically (**0 MB idle RAM in the tray**) and warms back up when the palette opens. The model is not in Git. See [setting up the model](ML.md#setting-up-the-model). Setup includes its own Python. A build from source uses an installed Python 3.14 with `numpy`. Without Python or local model files, fuzzy search continues working on its own.
+At runtime, Actions runs a background Python 3.14 process ([suggest.py](suggest.py)) over stdio JSON. It uses a MiniLM fine-tuned for these commands and a small built-in tokenizer, so it needs only `numpy` and `onnxruntime`. After 3 minutes of inactivity, the worker unloads automatically (**0 MB idle RAM in the tray**) and warms back up when the palette opens. The model is not in Git. [Building from source](#build-from-source) explains how to add it. Without Python or model files, fuzzy search continues working on its own.
+
+## Build from source
+
+You need the .NET 10 SDK. The language model also needs Python 3.14.
+
+```powershell
+dotnet build -c Release
+.\bin\Release\net10.0-windows\Actions.exe
+```
+
+This already gives a working palette with fuzzy search. To add the language model, unpack `intent-model.zip` from a [release](https://github.com/Mefgner/Actions/releases) into `.model\intent`, then download the pinned libraries:
+
+```powershell
+python prepare_python.py
+```
+
+After both steps you can also build the installer. It downloads the .NET runtime from nuget.org and writes `dist\ActionsSetup\ActionsSetup.exe`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
+```
 
 ## Verification
 
@@ -97,3 +117,12 @@ After quitting Actions from the tray, you can verify hotkey toggle and window li
 .\bin\Release\net10.0-windows\Actions.exe --check-window .check\window.txt
 Get-Content .\.check\window.txt
 ```
+
+## Documentation
+
+- **Product:** [principles](ABSTRACT.md), [palette behavior](UX.md), [visual style](UI.md), [project log](Project_Log/README.md), [open questions](OPEN_QUESTIONS.md) and [experiments](EXPERIMENTS.md).
+- **Code:** [architecture](Architecture.md), [module map](MODULES.md), [ML and speech](ML.md) and [adding a feature](ADDING_FEATURES.md).
+
+## Licence
+
+[MIT](LICENSE). The installer includes other components under [their own licences](THIRD-PARTY-NOTICES.md).

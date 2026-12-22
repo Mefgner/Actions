@@ -4,10 +4,11 @@
 
 Make Actions worth reopening for a recurring task. Follow the interaction through to the result and the return to work. The [brief](../ABSTRACT.md) explains how to judge trade-offs.
 
-**Model migration.** Preserve existing commands and behavior before adding capabilities. Russian-developed models, including RuBERT, are [excluded](models.md#2026-12-21--model-origin). A [fine-tuned MiniLM](models.md#2026-12-22--fine-tuned-intent-model) replaces the frozen one on branch `e18a-intent`. Granite is experimental. See [model decisions](models.md) before proposing a change.
+**Model migration.** Preserve existing commands and behavior before adding capabilities. Russian-developed models, including RuBERT, are [excluded](models.md#2026-12-21--model-origin). A [fine-tuned MiniLM](models.md#2026-12-22--fine-tuned-intent-model) replaces the frozen one. Granite is experimental. See [model decisions](models.md) before proposing a change.
 
 ## Latest changes
 
+- **2026-12-22 · Implemented.** The repository is [public under MIT, with releases](architecture.md#2026-12-22--public-repository-and-releases).
 - **2026-12-22 · Implemented.** [Primary and secondary shortcut](product.md#2026-12-22--primary-and-secondary-shortcut), each with its own list in Settings.
 - **2026-12-22 · Implemented.** Setup is [one file with .NET](architecture.md#2026-12-22--setup-is-one-file-with-net-inside) and [Python](architecture.md#2026-12-22--setup-brings-its-own-python) inside. Nothing else has to be installed.
 - **2026-12-22 · Implemented.** [Harmless functions apply at once](product.md#2026-12-22--harmless-functions-apply-at-once), such as volume.
@@ -16,7 +17,6 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 - **2026-12-22 · Accepted.** [Fine-tuned intent model](models.md#2026-12-22--fine-tuned-intent-model). Tried live and packaged in Setup 0.3.0.
 - **2026-12-22 · Implemented.** Search finds [app names with digits and transliterated names](models.md#2026-12-22--names-with-digits-and-transliterated-names).
 - **2026-12-22 · Implemented.** [Portable Core](architecture.md#2026-12-22--portable-core) and a [generated module map](architecture.md#2026-12-22--module-contracts-and-generated-map).
-- **2026-12-22 · Verified.** The new structure showed [no measured gain for agents](architecture.md#2026-12-22--agent-trial-of-the-new-structure) at the current size.
 - **2026-12-22 · Implemented.** [Voice input is left out of the build](models.md#2026-12-22--voice-input-left-out-of-the-build) until it is reworked. [Engine work stays paused](models.md#2026-12-22--voice-engine-work-paused).
 - **2026-12-22 · Implemented.** [Three ways to record voice](product.md#2026-12-22--three-ways-to-record): automatic, toggle and hold.
 - **2026-12-21 · Accepted.** [Keep Actions self-contained and track unfinished work](architecture.md#2026-12-21--self-contained-repository).

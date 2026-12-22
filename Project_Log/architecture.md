@@ -2,6 +2,15 @@
 
 [Project log](README.md) · [Architecture](../Architecture.md) · [Contributor guide](../ADDING_FEATURES.md)
 
+## 2026-12-22 · Public repository and releases
+
+**Accepted and implemented.** The user opened this repository with its whole history under the MIT License. Installers are GitHub releases, starting with pre-release 0.4.3.
+
+- **Reason.** One link serves friends and later versions.
+- **Rejected.** A separate public copy that hides the author's email, because the address is already public.
+- **Consequence.** Everything pushed is public, including this log and unfinished branches. Setup carries the [licences of its components](../THIRD-PARTY-NOTICES.md). A build needs no folder outside this repository. Each release also offers the language model as `intent-model.zip`.
+- **Windows 10.** Version 1903 or later should work: it includes .NET Framework 4.8, and the code needs nothing from Windows 11. The layout holds with the older Segoe UI font. No Windows 10 computer has been tried.
+
 ## 2026-12-22 · Setup is one file with .NET inside
 
 **Accepted and implemented** in Setup 0.4.2. Actions ships with its own .NET 10. Setup itself runs on .NET Framework 4.8, which Windows 10 and 11 include, so the runtime is packed once and `ActionsSetup.exe` needs nothing beside it.

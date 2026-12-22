@@ -47,17 +47,27 @@ New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Write-Host '[2/4] Staging app files and language overlays...'
 Copy-Item (Join-Path $appOut '*') $stage -Recurse -Force
 
+# Python, NumPy and ONNX Runtime keep their licences in their own folders.
+$stageLicenses = Join-Path $stage 'licenses'
+New-Item -ItemType Directory -Path $stageLicenses -Force | Out-Null
+Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md'), (Join-Path $root 'licenses\*') $stageLicenses
+foreach ($pack in 'microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64') {
+    $folder = Get-ChildItem (Join-Path $env:NUGET_PACKAGES $pack) -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1
+    $texts = Get-ChildItem $folder.FullName -File | Where-Object { $_.Name -match '^(LICENSE|THIRD-PARTY-NOTICES)' }
+    if (-not $texts) { throw "No licence files in $($folder.FullName)" }
+    foreach ($text in $texts) { Copy-Item $text.FullName (Join-Path $stageLicenses "$pack-$($text.BaseName).txt") }
+}
+
 if (-not $SkipModel) {
     Write-Host '[2b/4] Staging intent model, ONNX runtime and Python...'
     $modelFiles = 'intent.onnx', 'labels.json', 'vocab.tsv' | ForEach-Object { Join-Path $root ".model\intent\$_" }
-    $ortLib = Join-Path $root '..\..\experiments\001-actions\encoders\lib\onnxruntime'
     $pythonRuntime = Join-Path $root '.python\runtime'
     $pythonLib = Join-Path $root '.python\lib'
-    foreach ($path in $pythonRuntime, $pythonLib) {
+    foreach ($path in $pythonRuntime, $pythonLib, (Join-Path $pythonLib 'onnxruntime')) {
         if (-not (Test-Path $path)) { throw "Missing $path. Run: python prepare_python.py" }
     }
     # A package without its model would install silently and never suggest anything.
-    foreach ($path in $modelFiles + $ortLib) {
+    foreach ($path in $modelFiles) {
         if (-not (Test-Path $path)) { throw "Missing $path. See ML.md, or pass -SkipModel to build without the model." }
     }
 
@@ -68,7 +78,6 @@ if (-not $SkipModel) {
 
     $stageLib = Join-Path $stage 'ml\lib'
     New-Item -ItemType Directory -Path $stageLib -Force | Out-Null
-    Copy-Item $ortLib (Join-Path $stageLib 'onnxruntime') -Recurse -Force
     Copy-Item (Join-Path $pythonLib '*') $stageLib -Recurse -Force
     Copy-Item $pythonRuntime (Join-Path $stage 'python') -Recurse -Force
 }
