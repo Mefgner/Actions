@@ -42,9 +42,7 @@ internal static class UsageHistory
     {
         if (loaded) return;
         loaded = true;
-        foreach (var name in UserSettings.LoadPins().Split(',', StringSplitOptions.RemoveEmptyEntries))
-            if (pins.Count < 3 && Enum.TryParse<Command>(name, out var id) &&
-                ActionCatalog.All.Any(a => a.Id == id) && !pins.Contains(id)) pins.Add(id);
+        pins.AddRange(ParsePins(UserSettings.LoadPins()));
         try
         {
             var path = HistoryPath();
@@ -55,6 +53,13 @@ internal static class UsageHistory
         }
         catch { }
     }
+
+    /// <summary>Settings return values in lower case, so names must match without case.</summary>
+    internal static Command[] ParsePins(string saved) =>
+        saved.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => Enum.TryParse<Command>(name, ignoreCase: true, out var id) ? id : (Command?)null)
+            .Where(id => ActionCatalog.All.Any(a => a.Id == id)).Select(id => id!.Value)
+            .Distinct().Take(3).ToArray();
 
     public static void Record(Suggestion item, string query)
     {

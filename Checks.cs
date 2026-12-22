@@ -177,6 +177,7 @@ internal static class Checks
             Check(peakIn == 2000 && gain > 10.0 && peakOut >= 22000, "voice auto-gain normalization");
 
             CheckDesktopCalls();
+            Check(UsageHistory.ParsePins("lockscreen,volume,unknown,volume").SequenceEqual([Command.LockScreen, Command.Volume]), "pins survive a restart");
 
             // UI switching check (en -> ru -> en)
             Localization.SetLanguage("ru", persist: false);
