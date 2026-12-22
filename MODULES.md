@@ -20,13 +20,14 @@ Look up the module you need, then read the `<remarks>` above its main type: they
 
 ## App
 
-- [App](App.xaml.cs): Starts the single instance and wires the palette, hotkeys, tray and model together. Uses Checks, DoubleAltGesture, LocalModel, Localization, Palette, ScenarioChecks, SettingsWindow, ShortcutPresets, StartMenu, StartupManager, ThemeManager, UserSettings, WindowsActions.
+- [App](App.xaml.cs): Starts the single instance and wires the palette, hotkeys, tray and model together. Uses Checks, Hotkeys, LocalModel, Localization, Palette, ScenarioChecks, SettingsWindow, ShortcutPresets, StartMenu, StartupManager, ThemeManager, UserSettings, WindowsActions.
 - [App.Voice](App.Voice.cs): Connects offline voice input to the palette, tray and settings. Left out of the default build. Uses LocalWhisper, Localization, Palette, SettingsWindow, UserSettings, VoiceCapture, VoiceDiagnostics.
 - [CaptureControl](CaptureControl.cs): Lets the user decide when a live capture ends. One instance serves one capture.
-- [Checks](Checks.cs): Automated checks behind --check, --check-model and --check-window, with rendered snapshots. Uses ActionCatalog, AppIndex, CaptureControl, DoubleAltGesture, FileIndex, IDesktop, LocalModel, Localization, Palette, Palette.Home, RecentFiles, Search, SettingsWindow, ShortcutPresets, ThemeManager, UsageHistory, UserSettings, WindowsActions.
+- [Checks](Checks.cs): Automated checks behind --check, --check-model and --check-window, with rendered snapshots. Uses ActionCatalog, AppIndex, CaptureControl, DoubleTapGesture, FileIndex, Hotkeys, IDesktop, LocalModel, Localization, Palette, Palette.Home, RecentFiles, Search, SettingsWindow, ShortcutPresets, ThemeManager, UsageHistory, UserSettings, WindowsActions.
 - [Checks.Voice](Checks.Voice.cs): Checks for voice recording and transcripts. Left out of the default build. Uses LocalWhisper, VoiceCapture.
-- [DoubleAltGesture](DoubleAltGesture.cs): Recognizes two released left Alt taps with no keyboard input between them.
+- [DoubleTapGesture](DoubleTapGesture.cs): Recognizes two quick taps of one key with no other input between them.
 - [GraphiteIcons](GraphiteIcons.cs): Command glyphs as vector geometry on a 24-unit grid.
+- [Hotkeys](Hotkeys.cs): Global shortcuts that open the palette: a primary chord and a secondary double tap. Uses DoubleTapGesture, Localization, ShortcutPresets.
 - [LocalModel](LocalModel.cs): Runs the Python intent worker over stdio JSON and unloads it when idle. Uses Search.
 - [LocalWhisper](LocalWhisper.cs): Runs the optional whisper.cpp server for speech recognition and unloads it when idle. Uses AppPaths, UserSettings.
 - [Palette](Palette.xaml.cs): The palette window: input, debounced search, adjustment, voice states and confirmation. Uses ActionCatalog, CaptureControl, GraphiteIcons, Localization, RecentFiles, Search, ShortcutPresets, UsageHistory, WindowsActions.
@@ -35,7 +36,7 @@ Look up the module you need, then read the `<remarks>` above its main type: they
 - [ScenarioChecks](ScenarioChecks.cs): Runs tests/scenarios.json through search and the model without a window. Uses ActionCatalog, AppIndex, AppPaths, LocalModel, Localization, Search, StartMenu, UsageHistory.
 - [SettingsWindow](SettingsWindow.xaml.cs): The settings dialog. Uses Localization, ShortcutPresets, StartupManager, ThemeManager, UserSettings, WebTools.
 - [SettingsWindow.Voice](SettingsWindow.Voice.cs): The voice card in the settings dialog. Left out of the default build. Uses LocalWhisper, UserSettings, VoiceCapture.
-- [ShortcutPresets](ShortcutPresets.cs): Hotkey presets and the order to try when one is taken. Uses Localization.
+- [ShortcutPresets](ShortcutPresets.cs): Shortcut choices for Settings and the tray, and the order to try when a chord is taken. Uses Localization, UserSettings.
 - [StartMenu](StartMenu.cs): Scans Start Menu shortcuts into AppIndex. Uses AppIndex, Localization.
 - [StartupManager](StartupManager.cs): Registers startup at sign-in, the Start Menu shortcut and uninstall for the current user. Uses Localization.
 - [ThemeManager](ThemeManager.cs): Applies light, dark or system colors to the WPF resources. Uses UserSettings.

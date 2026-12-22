@@ -99,12 +99,12 @@ public partial class Palette : Window
     internal bool EnableWebFallback = true;
     string? copiedVerbOverride;
     int copyGeneration;
+    Command? repeated; // Switching back and forth in one opening counts as one use
     nint previous;
     EventHandler? reveal;
     internal Action<Suggestion> Execute = WindowsActions.Execute;
     internal Func<int> ReadVolume = WindowsActions.ReadVolume;
-    bool hotkeyRegistered = true;
-    ShortcutPreset activeShortcut = ShortcutPresets.Default;
+    internal Func<string?> OpenWith = () => ShortcutPresets.Default.FormatLabel(Localization.Ui); // Null means only the tray
 
     public Palette()
     {
@@ -112,17 +112,15 @@ public partial class Palette : Window
         timer.Tick += (_, _) => Refresh();
         Localization.LanguageChanged += OnLanguageChanged;
         Closed += (_, _) => Localization.LanguageChanged -= OnLanguageChanged;
-        ApplyLanguage(hotkeyRegistered, activeShortcut);
+        ApplyLanguage();
     }
 
-    internal void ApplyLanguage(bool registered, ShortcutPreset? shortcut = null)
+    internal void ApplyLanguage()
     {
-        hotkeyRegistered = registered;
-        if (shortcut != null) activeShortcut = shortcut;
         var ui = Localization.Ui;
         UpdateVoiceVisuals();
-        Lens.ToolTip = registered
-            ? Localization.FormatTemplate(ui.ShortcutHint, activeShortcut.FormatLabel(ui))
+        Lens.ToolTip = OpenWith() is { } label
+            ? Localization.FormatTemplate(ui.ShortcutHint, label)
             : ui.TrayOnlyHint;
         EscapeButton.ToolTip = ui.HideTooltip;
         AutomationProperties.SetName(EscapeButton, ui.HideTooltip);
@@ -131,7 +129,7 @@ public partial class Palette : Window
         Refresh();
     }
 
-    void OnLanguageChanged() => Dispatcher.BeginInvoke(() => ApplyLanguage(hotkeyRegistered, activeShortcut));
+    void OnLanguageChanged() => Dispatcher.BeginInvoke(() => ApplyLanguage());
 
     internal void Present()
     {
@@ -145,6 +143,7 @@ public partial class Palette : Window
             card = null;
             file = null;
             tab = HomeTab.Recent;
+            repeated = null;
             SetQuery("");
             pinned = null;
             historyIndex = -1;
@@ -685,7 +684,13 @@ public partial class Palette : Window
                 return;
             }
             Execute(item);
-            if (RecordUsageHistory) UsageHistory.Record(item, file == null ? Query.Text : "");
+            if (RecordUsageHistory && !(item.StaysOpen && repeated == item.Id)) UsageHistory.Record(item, file == null ? Query.Text : "");
+            if (item.StaysOpen)
+            {
+                repeated = item.Id;
+                Error.Visibility = Visibility.Collapsed;
+                return;
+            }
             if (item.ShowsCopyFeedback && IsVisible)
             {
                 copiedVerbOverride = Localization.Ui.CopiedLabel;

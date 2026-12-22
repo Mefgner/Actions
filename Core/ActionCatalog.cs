@@ -57,6 +57,7 @@ internal sealed record ActionSpec(
     bool SupportsPercent = false,
     bool NeedsVerb = false,
     bool ShowsCopyFeedback = false,
+    bool StaysOpen = false, // The effect is visible at once and the same row undoes it
     string? ParameterVerb = null,
     bool ShowOnHome = false,
     bool OpensCard = false,
@@ -93,6 +94,7 @@ internal sealed record Suggestion(
     public bool RestoreFocus => Spec.RestoreFocus;
     public bool SupportsPercent => Spec.SupportsPercent;
     public bool ShowsCopyFeedback => Spec.ShowsCopyFeedback;
+    public bool StaysOpen => Spec.StaysOpen;
     public bool OpensCard => Spec.OpensCard;
     public bool IsRelativePercent => Delta != null;
     public int? DeltaStep => Delta is int d ? Math.Abs(d) : null;
@@ -295,7 +297,8 @@ internal static class ActionCatalog
             Icon: "Settings",
             Aliases: ["dark mode", "light mode", "toggle theme", "switch theme"],
             Run: (os, _) => os.ToggleWindowsTheme(),
-            RestoreFocus: true),
+            RestoreFocus: true,
+            StaysOpen: true),
 
         new(
             Id: Command.ActionsSettings,
@@ -304,7 +307,7 @@ internal static class ActionCatalog
             Kind: "Actions",
             DefaultVerb: "Open",
             Icon: "Settings",
-            Aliases: ["actions settings", "actions preferences", "configure actions"],
+            Aliases: ["actions settings", "actions preferences", "configure actions", "hotkeys", "keyboard shortcuts"],
             Run: (os, _) => os.OpenAppSettings())
     ];
 

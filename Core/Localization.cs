@@ -21,9 +21,9 @@ internal sealed record UiStrings
     public string TrayStartWithWindows { get; init; } = "Start with Windows";
     public string TrayAutoListen { get; init; } = "Auto-listen on open";
     public string TrayVoiceModel { get; init; } = "Voice model";
-    public string TrayShortcut { get; init; } = "Shortcut";
-    public string DoubleAlt { get; init; } = "Also open with a double tap of left Alt";
-    public string DoubleAltOnly { get; init; } = "Double left Alt only";
+    public string PrimaryShortcut { get; init; } = "Primary shortcut";
+    public string SecondaryShortcut { get; init; } = "Double tap";
+    public string ShortcutOff { get; init; } = "Off";
     public string VoiceLabel { get; init; } = "Voice";
     public string ShowFiles { get; init; } = "Find files in Downloads, on the desktop and in Documents";
     public string FrequentActions { get; init; } = "Frequent";

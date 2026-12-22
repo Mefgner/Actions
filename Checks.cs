@@ -25,35 +25,31 @@ internal static partial class Checks
     // Checks.Voice.cs fills this in, and only a build with -p:Voice=true contains it.
     static partial void CheckVoice();
 
-    static void CheckDoubleAlt()
+    static void CheckDoubleTap()
     {
-        const ushort alt = 0x12;
-        var gesture = new DoubleAltGesture();
-        bool Down(long ms) => gesture.Process(alt, false, false, false, ms);
-        bool Up(long ms) => gesture.Process(alt, false, true, false, ms);
+        var gesture = new DoubleTapGesture();
+        bool Down(long ms) => gesture.Process(true, false, false, ms);
+        bool Up(long ms) => gesture.Process(true, true, false, ms);
         bool Tap(long ms) => Down(ms) || Up(ms + 50);
 
-        Check(!Tap(0) && !Down(140) && Up(190), "double Alt triggers on second release");
-        Check(!Tap(240) && !Tap(900), "triple Alt and late second tap");
+        Check(!Tap(0) && !Down(140) && Up(190), "a double tap triggers on the second release");
+        Check(!Tap(240) && !Tap(900), "third tap and late second tap");
         gesture.Reset();
-        Check(!Down(0) && !Up(500) && !Tap(550), "long Alt press");
+        Check(!Down(0) && !Up(500) && !Tap(550), "long press");
         gesture.Reset();
-        Check(!Down(0) && !Down(50) && !Down(100) && !Up(150) && !Tap(200), "repeated Alt downs");
-        foreach (ushort key in new ushort[] { 0x09, 0x20, 0x41 })
-        {
-            gesture.Reset();
-            Check(!Tap(0) && !Down(100) && !gesture.Process(key, false, false, false, 120)
-                && !Up(150) && !Tap(200), "Alt chord cancels the gesture");
-        }
+        Check(!Down(0) && !Down(50) && !Down(100) && !Up(150) && !Tap(200), "repeated downs");
         gesture.Reset();
-        Check(!Tap(0) && !gesture.Process(alt, true, false, false, 100)
-            && !gesture.Process(alt, true, true, false, 150) && !Tap(200), "right Alt / AltGr");
+        Check(!Tap(0) && !Down(100) && !gesture.Process(false, false, false, 120) && !Up(150) && !Tap(200), "a chord cancels the gesture");
         gesture.Reset();
-        Check(!Tap(0) && !gesture.Process(alt, false, false, true, 100)
-            && !Up(150) && !Tap(200), "held modifier cancels double Alt");
+        Check(!Tap(0) && !gesture.Process(true, false, true, 100) && !Up(150) && !Tap(200), "another modifier or a click cancels");
         gesture.Reset();
-        Check(!Tap(0) && !gesture.Process(0x41, false, false, false, 100)
-            && !Tap(200), "typing between taps");
+        Check(!Tap(0) && !gesture.Process(false, false, false, 100) && !Tap(200), "typing between taps");
+
+        DoubleTap Find(string id) => ShortcutPresets.FindDoubleTap(id);
+        Check(Find("alt").Matches(0x12, false) && !Find("alt").Matches(0x12, true), "left Alt only");
+        Check(Find("altgr").Matches(0x12, true) && !Find("altgr").Matches(0x12, false), "AltGr is the right Alt");
+        Check(Find("ctrl").Matches(0x11, false) && Find("ctrl").Matches(0x11, true) && !Find("ctrl").Matches(0x10, false), "either Ctrl");
+        Check(Find("shift").Matches(0x10, false) && !Find("off").Matches(0x12, false), "Shift and off");
     }
 
     public static int Run(string directory, bool integration = false)
@@ -63,7 +59,7 @@ internal static partial class Checks
         try
         {
             UsageHistory.ClearInMemoryForTest();
-            CheckDoubleAlt();
+            CheckDoubleTap();
             ThemeManager.Apply("light");
             // 1. Verify English core works standalone with zero language overlays.
             Localization.SetOverlaysForTest([], "en");
@@ -133,11 +129,13 @@ internal static partial class Checks
 
             // Shortcut presets & fallback order check
             Check(ShortcutPresets.Default.Id == "alt+space", "default shortcut alt+space");
-            var altOnly = ShortcutPresets.Find(ShortcutPresets.DoubleAltId);
-            Check(altOnly.IsDoubleAltOnly && ShortcutPresets.FallbackOrder(altOnly).All(p => !p.IsDoubleAltOnly),
-                "double Alt is not a RegisterHotKey fallback");
+            var off = ShortcutPresets.Find("off");
+            Check(off.IsOff && ShortcutPresets.Find(UserSettings.LegacyDoubleAlt) == off && ShortcutPresets.FallbackOrder(off).All(p => !p.IsOff),
+                "no chord after an update from double Alt only");
             Check(ShortcutPresets.FallbackOrder(ShortcutPresets.Default)[1].Id == "ctrl+alt+space", "fallback to ctrl+alt+space");
             Check(Localization.FormatTemplate(Localization.Ui.ShortcutHint, ShortcutPresets.Default.FormatLabel(Localization.Ui)) == "Open  Alt + Space", "en shortcut label");
+
+            Check(Search.Find("hotkeys").First().Id == Command.ActionsSettings, "shortcut settings are found by name");
 
             // Inline calculator, converters, URLs, web search prefixes, and new actions
             Check(Search.Find("2 + 2 * 5").Single() is { Id: Command.InlineResult, Payload: "12" }, "calc precedence");
@@ -221,19 +219,24 @@ internal static partial class Checks
             Check(palette.Results.Items.Count == UsageHistory.HomeRows && palette.Results.Items.Cast<Row>().All(row => row.Tile != null),
                 "newest files fill Recent on the first launch");
             Localization.SetLanguage("ru", persist: false);
-            palette.ApplyLanguage(true);
+            palette.ApplyLanguage();
             Snapshot("graphite-ru");
             Check(palette.MicLabel.Text == Localization.Ui.VoiceLabel && palette.MicLabel.Visibility == Visibility.Visible,
                 "localized microphone label");
-            ShortcutPreset? chosen = null;
-            var settings = new SettingsWindow(ShortcutPresets.Default, p => chosen = p, () => { }, true, value => value);
-            settings.ShortcutBox.SelectedItem = settings.ShortcutBox.Items.Cast<ComboBoxItem>().Single(x => Equals(x.Tag, altOnly));
-            Check(chosen == altOnly, "double Alt in settings picker");
-            settings.DisplayShortcut(altOnly, true);
-            Check(settings.DoubleAltBox.Visibility == Visibility.Collapsed, "no redundant gesture in gesture-only mode");
-            settings.DisplayShortcut(ShortcutPresets.Default, false);
-            Check(settings.DoubleAltBox.Visibility == Visibility.Visible && settings.DoubleAltBox.IsChecked == false,
-                "optional gesture alongside a chord");
+            ShortcutPreset? chord = null;
+            DoubleTap? tap = null;
+            var settings = new SettingsWindow(ShortcutPresets.Default, p => chord = p, ShortcutPresets.DoubleTaps[0], p => tap = p, () => { });
+            void Idle() => palette.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
+            static object? Chosen(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Tag;
+            Idle();
+            Check(chord == null && tap == null && Equals(Chosen(settings.PrimaryBox), ShortcutPresets.Default), "opening settings changes nothing");
+            settings.PrimaryBox.SelectedIndex = 1;
+            settings.SecondaryBox.SelectedIndex = 2;
+            Idle();
+            Check(chord?.Id == "ctrl+space" && tap?.Id == "altgr", "both shortcuts can be chosen");
+            settings.DisplayShortcuts(off, ShortcutPresets.DoubleTaps[1]);
+            Check(Equals(Chosen(settings.PrimaryBox), off) && Equals(Chosen(settings.SecondaryBox), ShortcutPresets.DoubleTaps[1]), "settings show what is active");
+            settings.UpdateLayout();
             settings.Close();
             Check(palette.EffectText.Text == Localization.GetActiveActionLocale(nameof(Command.File))?.Effect,
                 "localized action effect");
@@ -360,7 +363,7 @@ internal static partial class Checks
             Check(confirmed == null && palette.Hero.Visibility == Visibility.Collapsed && palette.Error.Visibility == Visibility.Visible, "missing file rejected");
             File.Move(lease + ".gone", lease);
             Localization.SetLanguage("en", persist: false);
-            palette.ApplyLanguage(true);
+            palette.ApplyLanguage();
             UsageHistory.ClearInMemoryForTest();
             FileIndex.Set([]);
             palette.Query.Clear();
@@ -428,7 +431,7 @@ internal static partial class Checks
             ThemeManager.Apply("dark");
             Localization.SetLanguage("ru", persist: false);
             FileIndex.SetForTest(paths);
-            palette.ApplyLanguage(true);
+            palette.ApplyLanguage();
             palette.Query.Text = "";
             palette.SelectCategory(HomeTab.Recent);
             Snapshot("recent-dark-ru");
@@ -446,7 +449,7 @@ internal static partial class Checks
             FileIndex.Set([]);
             UsageHistory.ClearInMemoryForTest();
             Localization.SetLanguage("en", persist: false);
-            palette.ApplyLanguage(true);
+            palette.ApplyLanguage();
             Check(Search.FromModel("CLOSE_EDITOR", null) == null, "unsupported command");
             Check(Search.FromModel("SET_AUDIO", 150) == null, "out of range");
             if (integration) CheckModel(palette);
@@ -465,32 +468,32 @@ internal static partial class Checks
         }
     }
 
-    public static int WindowCycle(Palette palette, bool registered, HwndSourceHook handler, nint hwnd,
-        bool doubleAltEnabled, Action<ushort, ushort, long> processKey, ShortcutPreset active,
-        Func<ShortcutPreset, bool> tryShortcut, string log)
+    public static int WindowCycle(Palette palette, Hotkeys hotkeys, nint hwnd, string log)
     {
         try
         {
-            Check(registered, "Global shortcut unavailable");
-            Check(doubleAltEnabled == (active.IsDoubleAltOnly || UserSettings.LoadDoubleAltEnabled()), "Double Alt registration failed");
+            var active = hotkeys.Primary;
+            var savedTap = hotkeys.Secondary;
+            Check(!active.IsOff || !savedTap.IsOff, "No global shortcut available");
+            if (active.IsOff) Check(hotkeys.SetPrimary(active = ShortcutPresets.Find("ctrl+alt+space")), "chord for the check");
             long time = 0;
-            void DoubleTap(ushort flags = 0)
+            void Tap(ushort key, ushort flags = 0)
             {
                 for (int i = 0; i < 2; i++)
                 {
-                    processKey(0x12, flags, time);
-                    processKey(0x12, (ushort)(flags | 1), time + 50);
+                    hotkeys.ProcessKey(key, flags, time);
+                    hotkeys.ProcessKey(key, (ushort)(flags | 1), time + 50);
                     time += 120;
                 }
                 time += 500;
             }
-            void Toggle()
+            bool Chord()
             {
-                if (active.IsDoubleAltOnly) { DoubleTap(); return; }
                 bool handled = false;
-                handler(hwnd, 0x0312, 512, 0, ref handled);
-                Check(handled, "shortcut handler");
+                hotkeys.Hook(hwnd, 0x0312, 512, 0, ref handled);
+                return handled;
             }
+            void Toggle() => Check(Chord(), "shortcut handler");
             int calls = 0;
             palette.Execute = _ => calls++;
             Toggle();
@@ -515,30 +518,46 @@ internal static partial class Checks
             palette.Navigate(Key.Enter);
             Check(calls == 1 && !palette.IsVisible, "dismiss after command");
             Toggle();
+            palette.Query.Text = "toggle theme";
+            palette.Navigate(Key.Enter);
+            palette.Navigate(Key.Enter);
+            Check(calls == 3 && palette.IsVisible, "the theme switches back without reopening");
+            calls = 1;
+            Toggle();
+            Toggle();
             Check(palette.IsVisible && palette.Query.Text == "" && palette.Categories.IsVisible, "reopen");
             Toggle();
             Check(!palette.IsVisible && calls == 1, "hide without repeating action");
-            var gesture = ShortcutPresets.Find(ShortcutPresets.DoubleAltId);
-            Check(tryShortcut(gesture), "enable double Alt only");
-            bool stale = false;
-            handler(hwnd, 0x0312, 512, 0, ref stale);
-            Check(!stale && !palette.IsVisible, "gesture-only mode ignores chord");
-            DoubleTap(2);
-            Check(!palette.IsVisible, "right Alt does not open the palette");
-            DoubleTap();
-            Check(palette.IsVisible, "double left Alt opens the palette");
-            DoubleTap();
-            Check(!palette.IsVisible && calls == 1, "double left Alt hides without executing");
-            if (!active.IsDoubleAltOnly)
+            Check(hotkeys.SetPrimary(ShortcutPresets.Off) && !Chord() && !palette.IsVisible, "no chord when it is off");
+            foreach (var (id, key, flags, other) in new (string, ushort, ushort, ushort)[]
+                { ("alt", 0x12, 0, 2), ("ctrl", 0x11, 0, 0), ("altgr", 0x12, 2, 0), ("shift", 0x10, 0, 0) })
             {
-                Check(tryShortcut(active), "return to chord only");
-                DoubleTap();
-                Check(!palette.IsVisible, "chord alone ignores double tap");
-                Toggle();
-                Check(palette.IsVisible, "re-registered chord");
-                Toggle();
+                Check(hotkeys.SetSecondary(ShortcutPresets.FindDoubleTap(id)), "enable double " + id);
+                if (key == 0x12) Tap(0x12, other);
+                Check(!palette.IsVisible, "the other Alt does not open the palette");
+                Tap(key, flags);
+                Check(palette.IsVisible, $"double {id} opens the palette");
+                Tap(key, flags);
+                Check(!palette.IsVisible && calls == 1, $"double {id} hides without executing");
             }
-            File.WriteAllText(log, $"OK - {active.Id}, files: {fileCount}, double Alt only and shortcut isolation. Simulated input.");
+            // Layouts with AltGr report a left Ctrl around it.
+            Check(hotkeys.SetSecondary(ShortcutPresets.FindDoubleTap("altgr")), "AltGr");
+            for (int i = 0; i < 2; i++, time += 120)
+            {
+                hotkeys.ProcessKey(0x11, 0, time);
+                hotkeys.ProcessKey(0x12, 2, time + 1);
+                hotkeys.ProcessKey(0x11, 1, time + 50);
+                hotkeys.ProcessKey(0x12, 3, time + 51);
+            }
+            Check(palette.IsVisible, "AltGr with its own Ctrl");
+            palette.Dismiss();
+            Check(hotkeys.SetSecondary(ShortcutPresets.FindDoubleTap("off")) && hotkeys.SetPrimary(active), "return to chord only");
+            Tap(0x12);
+            Check(!palette.IsVisible, "chord alone ignores double tap");
+            Toggle();
+            Check(palette.IsVisible, "re-registered chord");
+            Toggle();
+            File.WriteAllText(log, $"OK - {active.Id}, files: {fileCount}, every double tap and shortcut isolation. Simulated input.");
             return 0;
         }
         catch (Exception ex)

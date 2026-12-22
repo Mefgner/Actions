@@ -28,9 +28,14 @@ internal static class UserSettings
 
     public static void SaveAutoListen(bool enabled) => WriteSetting("autoListen", enabled ? "true" : "false");
 
-    public static bool LoadDoubleAltEnabled() => !string.Equals(ReadSetting("doubleAltEnabled"), "false", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The value that Setup up to 0.4.2 saved as the shortcut for a double tap of left Alt alone.</summary>
+    public const string LegacyDoubleAlt = "double-alt";
 
-    public static void SaveDoubleAltEnabled(bool enabled) => WriteSetting("doubleAltEnabled", enabled ? "true" : "false");
+    // Until 0.4.2 the double tap was a switch for left Alt, on by default.
+    public static string LoadDoubleTap() => ReadSetting("doubleTap")
+        ?? (ReadSetting("doubleAltEnabled") == "false" && LoadSavedShortcut() != LegacyDoubleAlt ? "off" : "alt");
+
+    public static void SaveDoubleTap(string id) => WriteSetting("doubleTap", id);
 
     public static bool ShowFiles => !string.Equals(ReadSetting("showFiles"), "false", StringComparison.OrdinalIgnoreCase);
     public static void SaveShowFiles(bool value) => WriteSetting("showFiles", value ? "true" : "false");

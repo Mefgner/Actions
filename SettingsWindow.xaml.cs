@@ -7,31 +7,20 @@ namespace Actions;
 /// <summary>The settings dialog.</summary>
 public partial class SettingsWindow : Window
 {
-    readonly Action<ShortcutPreset> switchShortcut;
+    readonly Action<ShortcutPreset> switchPrimary;
+    readonly Action<DoubleTap> switchSecondary;
     readonly Action refreshTray;
     bool loading = true;
 
-    readonly Func<bool, bool> setDoubleAltEnabled;
-
-    internal SettingsWindow(ShortcutPreset currentShortcut, Action<ShortcutPreset> switchShortcut,
-        Action refreshTray, bool doubleAltEnabled, Func<bool, bool> setDoubleAltEnabled)
+    internal SettingsWindow(ShortcutPreset primary, Action<ShortcutPreset> switchPrimary,
+        DoubleTap secondary, Action<DoubleTap> switchSecondary, Action refreshTray)
     {
-        this.switchShortcut = switchShortcut;
+        this.switchPrimary = switchPrimary;
+        this.switchSecondary = switchSecondary;
         this.refreshTray = refreshTray;
-        this.setDoubleAltEnabled = setDoubleAltEnabled;
         InitializeComponent();
-        DisplayShortcut(currentShortcut, doubleAltEnabled);
+        DisplayShortcuts(primary, secondary);
         LoadValues();
-        loading = false;
-    }
-
-    void DoubleAltChanged(object sender, RoutedEventArgs e)
-    {
-        if (loading) return;
-        bool actual = setDoubleAltEnabled(DoubleAltBox.IsChecked == true);
-        if (DoubleAltBox.IsChecked == actual) return;
-        loading = true;
-        DoubleAltBox.IsChecked = actual;
         loading = false;
     }
 
@@ -40,30 +29,28 @@ public partial class SettingsWindow : Window
         if (!loading) UserSettings.SaveShowFiles(ShowFilesBox.IsChecked == true);
     }
 
-    internal void DisplayShortcut(ShortcutPreset currentShortcut, bool doubleAltEnabled)
+    internal void DisplayShortcuts(ShortcutPreset primary, DoubleTap secondary)
     {
         bool wasLoading = loading;
         loading = true;
         var ui = Localization.Ui;
-        ShortcutLabel.Text = ui.TrayShortcut;
-        DoubleAltBox.IsChecked = doubleAltEnabled;
-        DoubleAltBox.Visibility = currentShortcut.IsDoubleAltOnly ? Visibility.Collapsed : Visibility.Visible;
-        DoubleAltBox.Content = ui.DoubleAlt;
-        if (ShortcutBox.Items.Count == 0)
-            foreach (var preset in ShortcutPresets.All)
-                ShortcutBox.Items.Add(new ComboBoxItem { Tag = preset });
-        foreach (ComboBoxItem item in ShortcutBox.Items)
-        {
-            var preset = (ShortcutPreset)item.Tag;
-            item.Content = preset.FormatLabel(ui);
-            if (preset.Id == currentShortcut.Id) ShortcutBox.SelectedItem = item;
-        }
+        PrimaryLabel.Text = ui.PrimaryShortcut;
+        SecondaryLabel.Text = ui.SecondaryShortcut;
+        Fill(PrimaryBox, ShortcutPresets.All, p => p.FormatLabel(ui), primary);
+        Fill(SecondaryBox, ShortcutPresets.DoubleTaps, p => p.FormatLabel(ui), secondary);
         loading = wasLoading;
+
+        static void Fill<T>(ComboBox box, T[] choices, Func<T, string> format, T current) where T : class
+        {
+            box.Items.Clear();
+            foreach (var choice in choices)
+                box.Items.Add(new ComboBoxItem { Tag = choice, Content = format(choice), IsSelected = choice == current });
+        }
     }
 
     void LoadValues()
     {
-        ShowFilesBox.Content = Localization.Ui.ShowFiles;
+        ShowFilesText.Text = Localization.Ui.ShowFiles;
         ShowFilesBox.IsChecked = UserSettings.ShowFiles;
 
         LanguageBox.Items.Clear();
@@ -102,11 +89,17 @@ public partial class SettingsWindow : Window
         StartupBox.IsChecked = StartupManager.IsStartupEnabled();
     }
 
-    void ShortcutChanged(object sender, SelectionChangedEventArgs e)
+    void PrimaryChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (loading) return;
-        if (ShortcutBox.SelectedItem is ComboBoxItem { Tag: ShortcutPreset preset })
-            switchShortcut(preset);
+        // Choosing refreshes this list, which must not happen while it reports the choice.
+        if (!loading && PrimaryBox.SelectedItem is ComboBoxItem { Tag: ShortcutPreset preset })
+            Dispatcher.BeginInvoke(() => switchPrimary(preset));
+    }
+
+    void SecondaryChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!loading && SecondaryBox.SelectedItem is ComboBoxItem { Tag: DoubleTap tap })
+            Dispatcher.BeginInvoke(() => switchSecondary(tap));
     }
 
     void LanguageChanged(object sender, SelectionChangedEventArgs e)
@@ -115,9 +108,9 @@ public partial class SettingsWindow : Window
         if (LanguageBox.SelectedItem is ComboBoxItem { Tag: string code })
         {
             Localization.SetLanguage(code);
-            if (ShortcutBox.SelectedItem is ComboBoxItem { Tag: ShortcutPreset preset })
-                DisplayShortcut(preset, DoubleAltBox.IsChecked == true);
-            ShowFilesBox.Content = Localization.Ui.ShowFiles;
+            if (PrimaryBox.SelectedItem is ComboBoxItem { Tag: ShortcutPreset primary } && SecondaryBox.SelectedItem is ComboBoxItem { Tag: DoubleTap secondary })
+                DisplayShortcuts(primary, secondary);
+            ShowFilesText.Text = Localization.Ui.ShowFiles;
         }
     }
 

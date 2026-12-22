@@ -4,7 +4,7 @@
 
 ## Core Flow
 
-1. **Invoke.** Tap left Alt twice or press the configured shortcut (default `Alt + Space`). Either gesture toggles the palette. Typing works immediately during the 110 ms fade-in. The double tap has its own switch in Settings. Holding Alt or using a chord such as `Alt + Tab` cancels the gesture.
+1. **Invoke.** Press the primary shortcut (default `Alt + Space`) or double-tap one modifier key (default left Alt). Either toggles the palette. Typing works immediately during the 110 ms fade-in. Settings and the tray offer other chords, `Ctrl`, `AltGr` or `Shift` for the double tap, and Off for each. Holding the key, a chord such as `Alt + Tab` or a mouse click cancels the double tap.
 2. **Home & recall.** Recent, Frequent and Pinned each hold up to five rows of files, commands and programs. `Tab` or a click switches the section. Typing searches everything, and clearing the query returns to the section. Press `↑` at the first row to recall the last query.
    - Recent mixes new files with what was used here, without replaying arguments. Frequent counts uses. An empty section shows a message and no executable row.
    - Files come from Windows Recent, Downloads, the desktop and Documents. Only names and dates are read. A switch in Settings turns this off.
@@ -15,7 +15,7 @@
    - Files: every typed word must match the name or extension. Endings, typos, transliteration and the other keyboard layout are forgiven.
    - While the model runs, the last answer or a web search row holds the layout but cannot run until the current query resolves. If nothing matches and the query isn't negated or invalid, a **Web Search** row appears.
 4. **Act.**
-   - **Direct actions:** `Enter` or a row click runs the action. Copy actions flash **`Copied`** briefly before closing.
+   - **Direct actions:** `Enter` or a row click runs the action. Copy actions flash **`Copied`** briefly before closing. Switching the theme keeps the palette open, so the next `Enter` switches it back.
    - **A file** opens a card with Copy file, Open file and Show in folder. Typing filters these actions. `Esc`, or `Backspace` on an empty field, returns to the same row and query.
    - **Volume** opens a card with a slider. Moving it with the mouse or arrows (`Shift` ±5) applies at once, and `Enter` closes. Typed digits wait for `Enter`, because `100` passes through `1` and `10`.
    - `louder` or `decrease volume by 20` shows the result as `40 → 50 %`. `Enter` applies it. `→` or `Tab` opens the slider first. `volume 35` works the same way.

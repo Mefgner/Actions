@@ -34,7 +34,7 @@ internal sealed record InstallOptions(
 internal static class InstallerEngine
 {
     public const string AppName = "Actions";
-    public const string AppVersion = "0.4.2";
+    public const string AppVersion = "0.4.3";
     const string QuitSignalName = @"Local\Actions.Palette.Quit.1";
     const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Actions";

@@ -14,9 +14,9 @@
     "trayStartWithWindows": "Запускать с Windows",
     "trayAutoListen": "Слушать при открытии",
     "trayVoiceModel": "Голосовая модель",
-    "trayShortcut": "Сочетание клавиш",
-    "doubleAlt": "Также открывать двойным нажатием левого Alt",
-    "doubleAltOnly": "Только двойной левый Alt",
+    "primaryShortcut": "Основное сочетание",
+    "secondaryShortcut": "Двойное нажатие",
+    "shortcutOff": "Выключено",
     "voiceLabel": "Голос",
     "showFiles": "Искать файлы в загрузках, на рабочем столе и в документах",
     "pinnedActions": "Закреплённое",
@@ -237,7 +237,7 @@
       "title": "Настройки Actions",
       "kind": "Actions",
       "defaultVerb": "Открыть",
-      "aliases": ["настройки actions", "параметры actions"]
+      "aliases": ["настройки actions", "параметры actions", "горячие клавиши", "хоткеи", "сочетания клавиш"]
     },
     "InlineResult": {
       "effect": "Результат скопируется в буфер обмена.",

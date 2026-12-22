@@ -8,6 +8,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-22 · Implemented.** [Primary and secondary shortcut](product.md#2026-12-22--primary-and-secondary-shortcut), each with its own list in Settings.
 - **2026-12-22 · Implemented.** Setup is [one file with .NET](architecture.md#2026-12-22--setup-is-one-file-with-net-inside) and [Python](architecture.md#2026-12-22--setup-brings-its-own-python) inside. Nothing else has to be installed.
 - **2026-12-22 · Implemented.** [Harmless functions apply at once](product.md#2026-12-22--harmless-functions-apply-at-once), such as volume.
 - **2026-12-22 · Implemented.** [Steady list with visible actions](product.md#2026-12-22--steady-list-with-visible-actions) and file search by name, with Recent, Frequent and Pinned on Home. Flowing cards were rejected. Tried live and packaged in Setup 0.4.0.
@@ -19,7 +20,6 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 - **2026-12-22 · Implemented.** [Voice input is left out of the build](models.md#2026-12-22--voice-input-left-out-of-the-build) until it is reworked. [Engine work stays paused](models.md#2026-12-22--voice-engine-work-paused).
 - **2026-12-22 · Implemented.** [Three ways to record voice](product.md#2026-12-22--three-ways-to-record): automatic, toggle and hold.
 - **2026-12-21 · Accepted.** [Keep Actions self-contained and track unfinished work](architecture.md#2026-12-21--self-contained-repository).
-- **2026-12-21 · Implemented.** [Graphite interface, file shelf and double left Alt](product.md#milestones).
 - **2026-12-21 · Adopted.** [Record decisions during discussion and track milestones by topic](architecture.md). See [log maintenance](../AGENTS.md#3-project-log).
 - **2026-12-21 · Confirmed.** [Migration scope and RuBERT exclusion](models.md#migration-scope).
 

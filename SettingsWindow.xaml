@@ -75,7 +75,7 @@
             <Border Style="{StaticResource Card}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="130"/>
+                        <ColumnDefinition Width="150"/>
                         <ColumnDefinition/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -90,13 +90,11 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" x:Name="ShortcutLabel" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
-                    <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ShortcutBox" Padding="8,5" SelectionChanged="ShortcutChanged"/>
+                    <TextBlock Grid.Row="0" x:Name="PrimaryLabel" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                    <ComboBox Grid.Row="0" Grid.Column="1" x:Name="PrimaryBox" Padding="8,5" SelectionChanged="PrimaryChanged"/>
 
-                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2">
-                        <CheckBox x:Name="DoubleAltBox" Foreground="{DynamicResource PrimaryText}" Checked="DoubleAltChanged" Unchecked="DoubleAltChanged"/>
-                        <CheckBox x:Name="ShowFilesBox" Margin="0,9,0,2" Foreground="{DynamicResource PrimaryText}" Checked="ShowFilesChanged" Unchecked="ShowFilesChanged"/>
-                    </StackPanel>
+                    <TextBlock Grid.Row="2" x:Name="SecondaryLabel" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
+                    <ComboBox Grid.Row="2" Grid.Column="1" x:Name="SecondaryBox" Padding="8,5" SelectionChanged="SecondaryChanged"/>
 
                     <TextBlock Grid.Row="4" Text="UI Language" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"/>
                     <ComboBox Grid.Row="4" Grid.Column="1" x:Name="LanguageBox" Padding="8,5" SelectionChanged="LanguageChanged"/>
@@ -114,8 +112,13 @@
             </Border>
 
             <Border Style="{StaticResource Card}">
-                <CheckBox x:Name="StartupBox" Content="Start Actions automatically with Windows"
-                          Foreground="{DynamicResource PrimaryText}" Checked="StartupChanged" Unchecked="StartupChanged"/>
+                <StackPanel>
+                    <CheckBox x:Name="StartupBox" Content="Start Actions automatically with Windows"
+                              Foreground="{DynamicResource PrimaryText}" Checked="StartupChanged" Unchecked="StartupChanged"/>
+                    <CheckBox x:Name="ShowFilesBox" Margin="0,9,0,0" Foreground="{DynamicResource PrimaryText}" Checked="ShowFilesChanged" Unchecked="ShowFilesChanged">
+                        <TextBlock x:Name="ShowFilesText" TextWrapping="Wrap"/>
+                    </CheckBox>
+                </StackPanel>
             </Border>
 
             <Border x:Name="VoiceCard" Style="{StaticResource Card}" Visibility="Collapsed">

@@ -11,9 +11,9 @@ dotnet build -c Release
 .\bin\Release\net10.0-windows\Actions.exe
 ```
 
-**Tap left Alt twice** or press **Alt + Space** to open or hide the palette. Type immediately after opening. **Esc** dismisses Actions and returns focus to your previous window. You can turn off the double tap in **Settings**. Right Alt stays available for AltGr.
+**Tap left Alt twice** or press **Alt + Space** to open or hide the palette. Type immediately after opening. **Esc** dismisses Actions and returns focus to your previous window.
 
-Choose **Double left Alt only** in Settings or the tray's **Shortcut** menu to free the chord. Selecting a chord again turns off the gesture until you enable its checkbox. Chords include `Alt + Space`, `Ctrl + Space` and `Ctrl + Alt + Space`. If another app uses the default chord, Actions tries `Ctrl + Alt + Space`. Launching the executable again shows the running instance. Choose **Quit Actions** from the tray to exit.
+Choose both shortcuts in **Actions Settings** (type `hotkeys` or use the tray). The primary one is a chord: `Alt`, `Ctrl`, `Ctrl + Alt` or `Ctrl + Shift` with `Space`. The other is a double tap of left `Alt`, `Ctrl`, `AltGr` or `Shift`. Either can be off. If another app uses the chord at startup, Actions tries `Ctrl + Alt + Space`. Launching the executable again shows the running instance. Choose **Quit Actions** from the tray to exit.
 
 ## Graphite 0.1
 

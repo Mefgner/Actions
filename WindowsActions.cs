@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Win32;
 
@@ -97,8 +99,25 @@ internal sealed class WindowsActions : IDesktop
         int next = current == 0 ? 1 : 0;
         key.SetValue("AppsUseLightTheme", next, RegistryValueKind.DWord);
         key.SetValue("SystemUsesLightTheme", next, RegistryValueKind.DWord);
-        SendMessageTimeout(new nint(0xFFFF), 0x001A, 0, "ImmersiveColorSet", 2, 1000, out _);
-        Application.Current?.Dispatcher.BeginInvoke(() => ThemeManager.Apply());
+        ThemeManager.Apply();
+        AnnounceTheme();
+    }
+
+    static readonly object announcing = new();
+    static int themeChange;
+
+    // Every open window repaints before it answers, which takes a second or more. The palette must not wait for that.
+    static void AnnounceTheme()
+    {
+        int change = Interlocked.Increment(ref themeChange);
+        Task.Run(() =>
+        {
+            lock (announcing)
+            {
+                if (change != Volatile.Read(ref themeChange)) return; // A later change announces the final theme
+                SendMessageTimeout(new nint(0xFFFF), 0x001A, 0, "ImmersiveColorSet", 2, 1000, out _);
+            }
+        });
     }
 
     public void SetVolume(int percent) => WithEndpoint(endpoint =>
