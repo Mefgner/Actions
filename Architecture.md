@@ -27,6 +27,6 @@ Each module describes itself above its main type. `<summary>` says what it is fo
 
 ## Outside the C# app
 
-- [suggest.py](suggest.py) serves the fine-tuned intent model from `.model/intent/`, which [prepare_model.py](prepare_model.py) writes. [pack_model.py](pack_model.py) loads locales for it and still packs the previous model until the installer moves. See [ML](ML.md).
+- [suggest.py](suggest.py) serves the fine-tuned intent model from `.model/intent/`, which [prepare_model.py](prepare_model.py) writes. The installer packages both. See [ML](ML.md).
 - [Installer/](Installer/ActionsSetup.csproj) and [build-installer.ps1](build-installer.ps1) produce the per-user `ActionsSetup.exe`. A new assembly must be added to the staging step of the script.
 - Settings, pins and history live in `%LocalAppData%\Actions`.

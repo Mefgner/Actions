@@ -14,7 +14,7 @@ This file is shared across coding harnesses (Codex, Antigravity, and others) so 
 ## 2. Core Rules
 - **Chat language:** Code, comments, and docs are **English-first**, but **always reply to the user in the language they write in** (never slip into English in chat when the user writes in another language).
 - **AI-to-AI language:** Write everything one AI writes for another in concise English to save tokens: task briefs, handoffs, thread messages, reviews and reports. Keep quotes, transcripts and test phrases in the original language.
-- **English core, overlays for other languages:** Non-English UI strings, aliases, search grammar, layouts, and ML `scriptChars` belong exclusively in `locales/*.json`.
+- **English core, overlays for other languages:** Non-English UI strings, aliases, search grammar and layouts belong exclusively in `locales/*.json`.
 - **Single source of truth:** Define actions declaratively in `Core/ActionCatalog.cs`; avoid scattered `switch (item.Id)` blocks.
 - **Core stays portable:** Put logic without WPF or Windows APIs in `Core/`. It never depends on the app. See [Architecture](Architecture.md#layers).
 - **Self-contained repository:** Actions must make sense when cloned alone. Never link to files outside it or require them. Summarize outside evidence here instead.

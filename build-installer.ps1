@@ -49,38 +49,22 @@ Copy-Item (Join-Path $appOut 'Actions.runtimeconfig.json') $stage
 Copy-Item (Join-Path $root 'locales') (Join-Path $stage 'locales') -Recurse -Force
 
 if (-not $SkipModel) {
-    $modelDir = Join-Path $root '.model'
-    if (-not (Test-Path (Join-Path $modelDir 'mini_runtime.onnx'))) {
-        $py = Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.14-64\python.exe'
-        if (-not (Test-Path $py)) { $py = 'python' }
-        & $py -B (Join-Path $root 'pack_model.py')
-        if ($LASTEXITCODE -ne 0) { throw "pack_model.py failed ($LASTEXITCODE)" }
+    Write-Host '[2b/4] Staging intent model and ONNX runtime...'
+    $modelFiles = 'intent.onnx', 'labels.json', 'vocab.tsv' | ForEach-Object { Join-Path $root ".model\intent\$_" }
+    $ortLib = Join-Path $root '..\..\experiments\001-actions\encoders\lib\onnxruntime'
+    # A package without its model would install silently and never suggest anything.
+    foreach ($path in $modelFiles + $ortLib) {
+        if (-not (Test-Path $path)) { throw "Missing $path. See ML.md, or pass -SkipModel to build without the model." }
     }
 
-    if (Test-Path (Join-Path $modelDir 'mini_runtime.onnx')) {
-        Write-Host '[2b/4] Staging compact ML worker and ONNX runtime...'
-        Copy-Item (Join-Path $root 'suggest.py') $stage
-        Copy-Item (Join-Path $root 'pack_model.py') $stage
+    Copy-Item (Join-Path $root 'suggest.py') $stage
+    $stageModel = Join-Path $stage '.model\intent'
+    New-Item -ItemType Directory -Path $stageModel -Force | Out-Null
+    Copy-Item $modelFiles $stageModel
 
-        $stageModel = Join-Path $stage '.model'
-        New-Item -ItemType Directory -Path $stageModel -Force | Out-Null
-        Copy-Item (Join-Path $modelDir 'mini_runtime.onnx') $stageModel
-        Copy-Item (Join-Path $modelDir 'vocab.tsv') $stageModel
-        Copy-Item (Join-Path $modelDir 'manifest.json') $stageModel
-
-        $weights = Join-Path $root 'models\full_attention_741.npz'
-        if (-not (Test-Path $weights)) {
-            $weights = Join-Path $root '..\..\experiments\001-actions\encoders\composition\attention\full_attention_741.npz'
-        }
-        if (Test-Path $weights) { Copy-Item $weights $stageModel }
-
-        $ortLib = Join-Path $root '..\..\experiments\001-actions\encoders\lib\onnxruntime'
-        if (Test-Path $ortLib) {
-            $stageLib = Join-Path $stage 'ml\lib'
-            New-Item -ItemType Directory -Path $stageLib -Force | Out-Null
-            Copy-Item $ortLib (Join-Path $stageLib 'onnxruntime') -Recurse -Force
-        }
-    }
+    $stageLib = Join-Path $stage 'ml\lib'
+    New-Item -ItemType Directory -Path $stageLib -Force | Out-Null
+    Copy-Item $ortLib (Join-Path $stageLib 'onnxruntime') -Recurse -Force
 }
 
 if (-not $SkipVoice) {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -32,11 +33,17 @@ internal sealed record InstallOptions(
 internal static class InstallerEngine
 {
     public const string AppName = "Actions";
-    public const string AppVersion = "0.2.0";
+    public const string AppVersion = "0.3.0";
     const string QuitSignalName = @"Local\Actions.Palette.Quit.1";
     const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Actions";
     const string PayloadResourceName = "Actions.payload.zip";
+
+    // Files of the first intent model, about 64 MB. An update extracts over the old folder and would leave them.
+    static readonly string[] ObsoleteFiles =
+    [
+        "pack_model.py", @".model\mini_runtime.onnx", @".model\vocab.tsv", @".model\manifest.json", @".model\full_attention_741.npz"
+    ];
 
     static readonly Dictionary<VoiceModelChoice, (string Id, string FileName, string Url)> VoiceModels = new()
     {
@@ -112,6 +119,13 @@ internal static class InstallerEngine
             var destDir = Path.GetDirectoryName(destPath);
             if (!string.IsNullOrEmpty(destDir)) Directory.CreateDirectory(destDir);
             entry.ExtractToFile(destPath, overwrite: true);
+        }
+
+        // A package built without the model keeps whatever model is already installed.
+        if (File.Exists(Path.Combine(targetDir, @".model\intent\intent.onnx")))
+        {
+            foreach (var path in ObsoleteFiles.Select(file => Path.Combine(targetDir, file)).Where(File.Exists))
+                File.Delete(path);
         }
 
         var voiceDir = Path.Combine(targetDir, "voice");

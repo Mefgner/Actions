@@ -92,8 +92,7 @@ internal sealed record SearchLocale(
     string[]? NegationWords = null,
     string[]? InvalidNumberWords = null,
     string[]? TrailingPrepositions = null,
-    string? KeyboardLayout = null,
-    string? ScriptChars = null);
+    string? KeyboardLayout = null);
 
 internal sealed record LanguagePack(
     string Code,

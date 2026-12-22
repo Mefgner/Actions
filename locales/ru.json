@@ -116,8 +116,7 @@
     "trailingPrepositions": [
       "на", "до"
     ],
-    "keyboardLayout": "йцукенгшщзхъфывапролджэячсмитьбю",
-    "scriptChars": "А-Яа-яЁё№«»—–…₽"
+    "keyboardLayout": "йцукенгшщзхъфывапролджэячсмитьбю"
   },
   "actions": {
     "OpenPath": { "effect": "Путь откроется в связанном приложении." },

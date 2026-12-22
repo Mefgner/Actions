@@ -4,11 +4,12 @@
 
 ## 2026-12-22 · Fine-tuned intent model
 
-**Accepted · E18a replaces the frozen MiniLM with four heads.** The user chose the move before any planner work. **Implemented on branch `e18a-intent`** as E23, the same architecture retrained with 1,150 phrases written for these commands and suitable planner phrases, including typos, negations and requests that only mention an app.
+**Accepted · E18a replaces the frozen MiniLM with four heads.** The user chose the move before any planner work. **Implemented** as E23, the same architecture retrained with 1,150 phrases written for these commands and suitable planner phrases, including typos, negations and requests that only mention an app.
 
 - **Reason.** The original E18a was better on held-out queries but failed three of the 80 scenarios. Adding only commands fixed those and raised false suggestions, so the final set includes hard negatives. Results are in [ML](../ML.md#quality).
 - **Consequence.** One model file replaces the encoder and the head weights. Locale packs still supply guard words and examples, but a new language now needs retraining.
-- **Open.** The user has not tried it live. The old files and the installer stay unchanged until then.
+- **Verified.** The user tried the build with this model, the search fixes and the Core split live on 2026-12-22 and reported that everything works.
+- **Shipping.** Setup 0.3.0 packages E23. An update removes the files of the first model, about 64 MB. The old weights and `pack_model.py` are gone from the repository.
 
 ## 2026-12-22 · Voice engine work paused
 

@@ -11,4 +11,3 @@ Installer/obj/
 Installer/payload.zip
 __pycache__/
 *.pyc
-models/mini/

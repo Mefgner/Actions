@@ -21,7 +21,7 @@ Look up a module in the generated [module map](MODULES.md), then read the `<rema
 | Enable a trained model command | `Core/ActionCatalog.cs`, `suggest.py` |
 | Test any feature | `Checks.cs`, and `tests/scenarios.json` for search and model changes |
 
-**Do NOT edit** during routine feature tasks: `App.xaml`, `app.manifest`, or `models/full_attention_741.npz`.
+**Do NOT edit** during routine feature tasks: `App.xaml` or `app.manifest`.
 
 ---
 
@@ -148,8 +148,7 @@ To add e.g. Ukrainian (`uk`), German (`de`), or Polish (`pl`):
    - `transliteration` (optional: one letter of the script to Latin, so users can spell Latin app names in it);
    - `hiddenApps` (optional: parts of shortcut names to skip, such as "uninstall");
    - `charFold` (optional character folding, e.g. `{}` or `{"ß": "ss"}`);
-   - `keyboardLayout` (optional — must be exactly 32 chars aligned to QWERTY `qwertyuiop[]asdfghjkl;'zxcvbnm,.`, otherwise `null`);
-   - `scriptChars` (extra non-ASCII characters of the language, e.g. `"ÄÖÜäöüß"`).
+   - `keyboardLayout` (optional — must be exactly 32 chars aligned to QWERTY `qwertyuiop[]asdfghjkl;'zxcvbnm,.`, otherwise `null`).
 5. Done — the language appears in the tray `Language` menu, and joins fuzzy search automatically. Natural-language requests in a language other than English or Russian need a [retrained model](ML.md#setting-up-the-model).
 
 ---

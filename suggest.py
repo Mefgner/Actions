@@ -19,11 +19,9 @@ import sys
 import unicodedata
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import pack_model
 
 # Support both installed mode (./ml/lib) and dev repo mode (../../experiments/.../lib).
-for lib_dir in (HERE / "ml/lib", pack_model.ENCODERS / "lib"):
+for lib_dir in (HERE / "ml/lib", HERE.parent.parent / "experiments/001-actions/encoders/lib"):
     if lib_dir.exists():
         sys.path.insert(0, str(lib_dir))
 
@@ -63,6 +61,18 @@ EXAMPLE_SIMILARITY = 0.85
 EXAMPLE_MARGIN = 0.30
 CLOSE_REJECT_CONFIDENCE = 0.65
 UNSUPPORTED_REJECT_CONFIDENCE = 0.80
+
+
+def load_locale_packs() -> list[dict]:
+    packs: list[dict] = []
+    for path in sorted((HERE / "locales").glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("code"):
+                packs.append(data)
+        except (OSError, ValueError):
+            continue
+    return packs
 
 
 def build_language_rules(packs: list[dict]) -> tuple[re.Pattern, re.Pattern, re.Pattern]:
@@ -176,7 +186,7 @@ def parse_percent(cmd: str, text: str) -> tuple[bool, int | None]:
     return (True, n) if 1 <= n <= 100 else (False, None)
 
 
-packs = pack_model.load_locale_packs()
+packs = load_locale_packs()
 NEGATIVE, INVALID_NUM, QUESTION = build_language_rules(packs)
 
 tokenizer = UnigramTokenizer(MODEL_DIR / "vocab.tsv")

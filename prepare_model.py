@@ -9,11 +9,60 @@ from pathlib import Path
 import shutil
 import sys
 
-from pack_model import encode_ld, encode_varint, iter_raw_fields
-
 HERE = Path(__file__).resolve().parent
 OUT_DIR = HERE / ".model/intent"
 STATES = b"/backbone/encoder/layer.11/output/LayerNorm/LayerNormalization_output_0"
+
+
+def read_varint(buf: bytes, i: int) -> tuple[int, int]:
+    shift = 0
+    val = 0
+    while True:
+        b = buf[i]
+        i += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, i
+        shift += 7
+
+
+def encode_varint(val: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = val & 0x7F
+        val >>= 7
+        if val:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def encode_ld(field_num: int, payload: bytes) -> bytes:
+    return encode_varint((field_num << 3) | 2) + encode_varint(len(payload)) + payload
+
+
+def iter_raw_fields(buf: bytes, start: int, end: int):
+    i = start
+    while i < end:
+        field_start = i
+        tag, i = read_varint(buf, i)
+        fn, wt = tag >> 3, tag & 7
+        if wt == 0:
+            val, i = read_varint(buf, i)
+            yield fn, wt, val, field_start, i
+        elif wt == 2:
+            ln, i = read_varint(buf, i)
+            yield fn, wt, (i, i + ln), field_start, i + ln
+            i += ln
+        elif wt == 1:
+            yield fn, wt, buf[i:i + 8], field_start, i + 8
+            i += 8
+        elif wt == 5:
+            yield fn, wt, buf[i:i + 4], field_start, i + 4
+            i += 4
+        else:
+            raise ValueError(f"Unsupported protobuf wire type {wt}")
 
 
 def expose_states(model: bytes) -> bytes:
