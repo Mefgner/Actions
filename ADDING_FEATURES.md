@@ -33,7 +33,7 @@ This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, G
 | [Project log](Project_Log/README.md) | Decisions, exclusions and development milestones by topic | Immediately on confirmation or verified delivery |
 | `Installer/` + `build-installer.ps1` | Native WPF `ActionsSetup` installer packaging into `dist\ActionsSetup\` | Only when changing install payload or setup UI |
 | `suggest.py` | Lightweight CPU MiniLM worker (reads `locales/*.json` automatically) | Enabling a newly supported trained ML command |
-| `pack_model.py` | Auto-packs compact ONNX + `vocab.tsv` into `.model/` | Rarely |
+| `pack_model.py` | Locale loading for the worker, and packing of the previous model until the installer moves to the new one | Rarely |
 | `Checks.cs` | Automated checks (`--check`, `--check-model`, `--check-window`) | **Always** — add tests for every new feature |
 | `ScenarioChecks.cs` + `tests/scenarios.json` | Headless end-to-end scenario suite (`--check-scenarios`) | When adding/changing actions, aliases, ranking, or ML flows |
 
@@ -139,7 +139,7 @@ Check(Search.Find("task manager").First().Id == Command.TaskManager, "en task ma
 
 ## 6. Recipe D: Wire an Action to the Local ML Model
 
-Trained labels in `full_attention_741.npz`:
+Trained labels, listed in `.model/intent/labels.json`:
 - Objects: `AUDIO`, `BRIGHTNESS`, `BROWSER`, `CALCULATOR`, `DOWNLOADS`, `EDITOR`, `MIC`, `SETTINGS`
 - Actions: `OPEN`, `CLOSE`, `MINIMIZE`, `MUTE`, `UNMUTE`, `INCREASE`, `DECREASE`, `SET`
 
@@ -160,8 +160,8 @@ To add e.g. Ukrainian (`uk`), German (`de`), or Polish (`pl`):
    - `leadingVerbs`, `blockingWords`, `negationWords`, `invalidNumberWords`, `trailingPrepositions`;
    - `charFold` (optional character folding, e.g. `{}` or `{"ß": "ss"}`);
    - `keyboardLayout` (optional — must be exactly 32 chars aligned to QWERTY `qwertyuiop[]asdfghjkl;'zxcvbnm,.`, otherwise `null`);
-   - `scriptChars` (extra non-ASCII characters for MiniLM vocab packing, e.g. `"ÄÖÜäöüß"`).
-5. Done — the language appears in the tray `Language` menu, joins fuzzy search automatically, and `suggest.py` automatically repacks `.model/mini_runtime.onnx` on next launch.
+   - `scriptChars` (extra non-ASCII characters of the language, e.g. `"ÄÖÜäöüß"`).
+5. Done — the language appears in the tray `Language` menu, and joins fuzzy search automatically. Natural-language requests in a language other than English or Russian need a [retrained model](ML.md#setting-up-the-model).
 
 ---
 

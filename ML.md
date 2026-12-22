@@ -4,18 +4,36 @@
 
 ---
 
-## 1. Intent Understanding (Frozen MiniLM + Attention Heads)
-
-### Benchmarks & Background
-1. Started with 5 commands and 96 RU/EN queries in `llama.cpp`, varying prompts, formats, and CPU vs GPU. On CPU, `Qwen3.5-0.8B Q8_0` reached 79/96 (~247 ms median), `d1-omni` 58, `Hammer` 55.
-2. Compared `E5`, `MiniLM`, and `Potion` by cosine similarity to descriptions and examples. A linear classifier on MiniLM trained on 1,000 phrases reached 84/96 with 8 ms CPU median latency.
-3. Expanded to 26 compositional commands by separating `object`, `action`, `intent`, and `negation`. On 228 held-out phrases, token-level attention reached 77%, neighbor mixing 74%, and an attention + ridge hybrid 80%. The resulting seed-741 attention weights are tracked in [models/full_attention_741.npz](models/full_attention_741.npz).
+## 1. Intent Understanding (Fine-tuned MiniLM)
 
 ### Current Runtime Setup
-- Instant fuzzy search runs first in C#. When there is no strong lexical match (`Score < 0.88`) and at least 4 characters are typed, [suggest.py](suggest.py) runs frozen MiniLM + the 4 attention heads and returns up to 3 scored candidates.
+- Instant fuzzy search runs first in C#. When there is no strong lexical match (`Score < 0.88`) and at least 4 characters are typed, [suggest.py](suggest.py) runs model **E23** and returns up to 3 scored candidates.
+- **Model.** `paraphrase-multilingual-MiniLM-L12-v2`, fine-tuned end to end. One ONNX pass returns the object, action, intent and negation of a request, plus token states. The vocabulary covers English and Russian. Requests are lowercased first because capital letters changed predictions.
 - **Supported ML commands (10):** `OPEN_EDITOR`, `OPEN_CALCULATOR`, `OPEN_BROWSER`, `OPEN_SETTINGS`, `OPEN_DOWNLOADS`, `SET_AUDIO`, `INCREASE_AUDIO`, `DECREASE_AUDIO`, `MUTE_AUDIO`, `UNMUTE_AUDIO`. (`INCREASE_AUDIO` and `DECREASE_AUDIO` map into the single `Command.Volume` with relative `Delta`.)
-- **Semantic fallback** compares a mean-pooled MiniLM embedding with English examples and optional `search.semanticExamples` in locale packs. The worker embeds these examples once at startup. Calculator matches require cosine similarity ≥ 0.81 and a lead ≥ 0.10 over the next command. A strong match can recover an unsupported action/object pair except for close and minimize.
-- **Fusion (`Search.Merge`):** Standalone ML requires confidence `≥ 0.80`; hybrid confirmation with a partial fuzzy hit activates at `≥ 0.50`. Negations and unsupported actions (`CLOSE_EDITOR`, etc.) are rejected cleanly.
+- **Decision.** A supported command with class confidence of at least 0.70 is suggested. Otherwise the worker compares the request with English examples and `search.semanticExamples` from locale packs. A match needs cosine similarity of at least 0.85 and a lead of at least 0.30 over the next command. Confident unsupported requests, such as closing an app or changing brightness, are rejected before this comparison.
+- **Fusion (`Search.Merge`).** A suggestion without a fuzzy match needs confidence of at least 0.80. The worker raises accepted commands to that value. Confirmation of a partial fuzzy hit starts at 0.50.
+
+### Quality
+Commands are correct only with the right number. False suggestions are requests for something else that still produced a command.
+
+| Set | Measure | Frozen MiniLM with 4 heads | E23 |
+|---|---|---:|---:|
+| Development, 324 queries | Correct commands | 94 of 118 | **110 of 118** |
+| | Wrong command | 2 | **0** |
+| | False suggestions | 16 of 206 | **3 of 206** |
+| Held out, 200 queries | Correct commands | 33 of 49 | **47 of 49** |
+| | Wrong command | 3 | **0** |
+| | False suggestions | 6 of 151 | **3 of 151** |
+
+Thresholds and training data were chosen on the development set. The held-out set was measured for three model versions, so treat its result as slightly optimistic. Both sets come from the same research as the original training data. Known misses include questions about where downloads are and "set volume to zero". "Open browser settings" still suggests Windows settings.
+
+### Setting up the model
+The model is not in Git. Run `python -B prepare_model.py <directory>` with a directory that holds `e2e_quint8.onnx`, `labels.json` and `vocab.tsv`. It writes `.model/intent/`. `ACTIONS_INTENT_DIR` can point to another prepared directory. Adding a language needs retraining and a new export, not only a locale pack.
+
+### Earlier approaches
+1. Five commands and 96 queries in `llama.cpp`. On CPU, `Qwen3.5-0.8B Q8_0` reached 79 of 96 with about 247 ms median latency.
+2. A linear classifier on frozen MiniLM reached 84 of 96 with 8 ms.
+3. Four attention heads on frozen MiniLM separated object, action, intent and negation for 26 commands. This version shipped until E23.
 
 ### Memory Optimization (477 → 148 MiB active, 0 MiB idle)
 The initial Python worker consumed **~477 MiB Working Set (~943 MiB Private Commit)**:
@@ -23,13 +41,13 @@ The initial Python worker consumed **~477 MiB Working Set (~943 MiB Private Comm
 - ~470 MiB Private Commit was reserved by OpenBLAS default thread buffers;
 - ~92 MiB inside the 113 MiB ONNX file was the 50-language embedding table.
 
-Optimizations applied:
+Optimizations applied to the first worker. E23 keeps all but the per-locale pruning, because its vocabulary is already reduced:
 - Built-in pure-Python SentencePiece Unigram tokenizer reading streamed `vocab.tsv` (0 mismatches across 2,266 benchmark phrases, ~0.12 ms/query).
 - Dynamic vocab pruning in [pack_model.py](pack_model.py) keeping English/ASCII base + `scriptChars` declared by installed `locales/*.json` overlays (~61 MiB ONNX with `ru.json`, `max_abs_diff = 0.0` vs the original model across 324 test queries).
 - `OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=1`, and ONNX Runtime `enable_cpu_mem_arena = False` / `enable_mem_pattern = False`.
 - Automatic worker unload after 3 minutes of inactivity in [LocalModel.cs](LocalModel.cs).
 
-Result: **~148 MiB Working Set (~159 MiB Private)** while active (~8–10 ms inference) and **0 MiB ML RAM** while idle in the tray.
+Result with E23: **~148 MiB Working Set (~123 MiB Private)** while active, against 153 and 160 MiB before (~2.5 ms median inference on the development laptop) and **0 MiB ML RAM** while idle in the tray.
 
 ---
 

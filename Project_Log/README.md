@@ -4,10 +4,11 @@
 
 Make Actions worth reopening for a recurring task. Follow the interaction through to the result and the return to work. The [brief](../ABSTRACT.md) explains how to judge trade-offs.
 
-**Model migration.** Preserve existing commands and behavior before adding capabilities. Russian-developed models, including RuBERT, are [excluded](models.md#2026-12-21--model-origin). The app still runs MiniLM. Granite is experimental. See [model decisions](models.md) before proposing a change.
+**Model migration.** Preserve existing commands and behavior before adding capabilities. Russian-developed models, including RuBERT, are [excluded](models.md#2026-12-21--model-origin). A [fine-tuned MiniLM](models.md#2026-12-22--fine-tuned-intent-model) replaces the frozen one on branch `e18a-intent`. Granite is experimental. See [model decisions](models.md) before proposing a change.
 
 ## Latest changes
 
+- **2026-12-22 · Accepted.** [Fine-tuned intent model](models.md#2026-12-22--fine-tuned-intent-model). Implemented on a branch, awaiting a live trial.
 - **2026-12-22 · Accepted.** [Voice engine work is paused](models.md#2026-12-22--voice-engine-work-paused). Existing voice input stays.
 - **2026-12-22 · Implemented.** [Three ways to record voice](product.md#2026-12-22--three-ways-to-record): automatic, toggle and hold.
 - **2026-12-21 · Accepted.** [Keep Actions self-contained and track unfinished work](architecture.md#2026-12-21--self-contained-repository).
