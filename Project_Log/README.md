@@ -17,7 +17,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 - **2026-12-22 · Accepted.** [Fine-tuned intent model](models.md#2026-12-22--fine-tuned-intent-model). Tried live and packaged in Setup 0.3.0.
 - **2026-12-22 · Implemented.** Search finds [app names with digits and transliterated names](models.md#2026-12-22--names-with-digits-and-transliterated-names).
 - **2026-12-22 · Implemented.** [Portable Core](architecture.md#2026-12-22--portable-core) and a [generated module map](architecture.md#2026-12-22--module-contracts-and-generated-map).
-- **2026-12-22 · Implemented.** [Voice input is left out of the build](models.md#2026-12-22--voice-input-left-out-of-the-build) until it is reworked. [Engine work stays paused](models.md#2026-12-22--voice-engine-work-paused).
+- **2026-12-22 · Implemented.** [Voice input is left out of the default build](models.md#2026-12-22--voice-input-left-out-of-the-build) and published as a separate experimental installer. [Engine work stays paused](models.md#2026-12-22--voice-engine-work-paused).
 - **2026-12-22 · Implemented.** [Three ways to record voice](product.md#2026-12-22--three-ways-to-record): automatic, toggle and hold.
 - **2026-12-21 · Accepted.** [Keep Actions self-contained and track unfinished work](architecture.md#2026-12-21--self-contained-repository).
 - **2026-12-21 · Adopted.** [Record decisions during discussion and track milestones by topic](architecture.md). See [log maintenance](../AGENTS.md#3-project-log).

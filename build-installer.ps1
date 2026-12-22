@@ -50,7 +50,8 @@ Copy-Item (Join-Path $appOut '*') $stage -Recurse -Force
 # Python, NumPy and ONNX Runtime keep their licences in their own folders.
 $stageLicenses = Join-Path $stage 'licenses'
 New-Item -ItemType Directory -Path $stageLicenses -Force | Out-Null
-Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md'), (Join-Path $root 'licenses\*') $stageLicenses
+Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md'), (Join-Path $root 'licenses\*.txt') $stageLicenses
+if ($WithVoice) { Copy-Item (Join-Path $root 'licenses\voice') $stageLicenses -Recurse }
 foreach ($pack in 'microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64') {
     $folder = Get-ChildItem (Join-Path $env:NUGET_PACKAGES $pack) -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1
     $texts = Get-ChildItem $folder.FullName -File | Where-Object { $_.Name -match '^(LICENSE|THIRD-PARTY-NOTICES)' }
@@ -110,7 +111,7 @@ $zipMB = [math]::Round((Get-Item $payloadZip).Length / 1MB, 2)
 Write-Host "      payload.zip: $zipMB MB"
 
 Write-Host '[4/4] Building ActionsSetup...'
-# The voice package is not released, so it never replaces the default one.
+# The voice package has its own name, so it never replaces the default one.
 $setupName = if ($WithVoice) { 'ActionsSetup-Voice' } else { 'ActionsSetup' }
 $setupOut = Join-Path $dist $setupName
 if (Test-Path $setupOut) { Remove-Item $setupOut -Recurse -Force }

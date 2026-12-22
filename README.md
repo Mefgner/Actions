@@ -12,6 +12,7 @@ A command palette for Windows 10 and 11. Press **Alt + Space**, type what you ne
 
 - **Early version.** Expect rough edges. Tell us what you expected and what happened in [Issues](https://github.com/Mefgner/Actions/issues).
 - **Windows warning.** The installer is not signed, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**. Smart App Control can block unsigned programs completely.
+- **Voice input.** `ActionsSetup-Voice.exe` adds offline speech recognition. It is experimental and can misunderstand you. Both installers use the same folder, so the one you run last replaces the other.
 - **Requirements.** 64-bit Windows 11, or Windows 10 version 1903 or later. So far it has been tried only on Windows 11.
 - **Languages.** English and Russian.
 - **Privacy.** Search and the language model run on your computer. Actions sends nothing by itself. A web search or a link opens in your browser.

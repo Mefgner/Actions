@@ -13,9 +13,10 @@
 
 ## 2026-12-22 · Voice input left out of the build
 
-**Accepted and implemented.** The app and Setup no longer contain voice input. The code and its place in the window stay, because the user wants to rework or finish it.
+**Accepted and implemented.** The default app and Setup contain no voice input. Its code stays, because the user wants to rework it.
 
-- **Consequence.** `-p:Voice=true` brings it back for a build, and `build-installer.ps1 -WithVoice` for a package. Setup offers voice only when its package has the files. An update removes an installed voice folder.
+- **Consequence.** `-p:Voice=true` brings it back for a build, and `build-installer.ps1 -WithVoice` for a package. Installing a package without voice removes an installed voice folder.
+- **Published separately.** The same day the user added `ActionsSetup-Voice.exe` to release 0.4.3, marked experimental.
 - **Verified.** Both variants build without warnings and pass `--check`. Microphone recording was not retested.
 
 ## 2026-12-22 · Voice engine work paused
