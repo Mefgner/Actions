@@ -12,7 +12,7 @@ For a week, note tasks that arise naturally, especially when the user remembers 
 
 Check whether the field is ready for the first keystroke, controls stay in place as results arrive, and parameters are easy to correct by keyboard or mouse. If the choice matters and the request is ambiguous, try one specific clarification. Remove a point of friction and observe what the user chooses next time. Search alone may prove more useful than generating workflows.
 
-Past observations inform these tests. One volume action can preview both absolute and relative values. For a relative adjustment, Enter to edit, arrows or digits to adjust and Enter to apply proved easier to discover than a hidden Tab shortcut. See [UX](UX.md), [language overlays and installation](README.md) and [local model, memory and voice measurements](ML.md).
+Past observations inform these tests. One volume action can preview both absolute and relative values. *(Earlier two-step flow — Enter to edit, adjust, Enter to apply — was replaced on 2026-12-22 by immediate apply on Enter; see [product log](Project_Log/product.md).)* See [UX](UX.md), [language overlays and installation](README.md) and [local model, memory and voice measurements](ML.md).
 
 ## Composing actions
 

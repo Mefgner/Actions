@@ -70,4 +70,4 @@ Token use was similar on the harder task and lowest for the old structure on the
 
 ## Inherited · Delivery
 
-- Install per user. Support optional sign-in startup in the background and self-uninstall. Keep speech resources selectable at install time. See [voice choices](models.md) and [installation](../README.md).
+- Install per user, optional startup, self-uninstall. Default Setup omits voice (`-WithVoice` adds it). See [models](models.md) and [README](../README.md).

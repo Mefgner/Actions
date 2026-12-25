@@ -18,13 +18,13 @@
    - **Direct actions:** `Enter` or a row click runs the action. Copy actions flash **`Copied`** briefly before closing. Switching the theme keeps the palette open, so the next `Enter` switches it back.
    - **A file** opens a card with Copy file, Open file and Show in folder. Typing filters these actions. `Esc`, or `Backspace` on an empty field, returns to the same row and query.
    - **Volume** opens a card with a slider. Moving it with the mouse or arrows (`Shift` ±5) applies at once, and `Enter` closes. Typed digits wait for `Enter`, because `100` passes through `1` and `10`.
-   - `louder` or `decrease volume by 20` shows the result as `40 → 50 %`. `Enter` applies it. `→` or `Tab` opens the slider first. `volume 35` works the same way.
+   - `louder` or `decrease volume by 20` shows the result as `40 → 50 %`. `Enter` opens the slider card and applies it at once, keeping the palette open; `→` or `Tab` opens the slider first. `volume 35` applies and dismisses immediately on `Enter`.
    - **Pin.** The pin is at the right edge of an opened card. `Ctrl + P` and the row menu pin commands, programs and files from anywhere.
 5. **Voice (not in the default build).** [Left out](Project_Log/models.md#2026-12-22--voice-input-left-out-of-the-build) until it is reworked. This describes a build with `-p:Voice=true`. Spoken text fills the input bar and previews the action. **Voice never executes without explicit `Enter`/click.**
    - **Automatic.** With **Auto-listen on open** enabled, opening the bar starts listening and stops after about 0.8 s of silence. Toggle it in the tray or Settings.
    - **Press.** Press `Ctrl + M` or click the Voice pill to start, then press again or use `Enter` to finish. Pauses do not end the recording. It finishes by itself after 30 s.
    - **Hold.** Hold the same key or pill for at least 0.35 s while speaking and release to finish. A press during automatic listening takes over the recording without losing words.
    - Typing or `Esc` cancels any recording.
-6. **Return.** Background changes (volume, mute, copy, theme toggle) and `Esc` return focus to the previous window. Launching apps, folders, links, or Windows Settings hands focus directly to them. Actions stays quietly in the tray (`0 MB` idle ML & Whisper RAM).
+6. **Return.** Background changes (volume, mute, copy) and `Esc` return focus to the previous window (theme toggle keeps the palette open until closed, then restores focus). Launching apps, folders, links, or Windows Settings hands focus directly to them. Actions stays quietly in the tray (`0 MB` idle ML & Whisper RAM).
 
 See the [interaction decisions](Project_Log/product.md) for rationale and [speech options](ML.md) for installation choices.

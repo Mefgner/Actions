@@ -55,10 +55,9 @@ Recorded on 2026-12-21.
 
 ## Inherited · Search
 
-- Keep calculation, conversions, web and path handling, installed-app search and common system actions available without inference. Combine fuzzy matches, keyboard layout recovery and intent checks with MiniLM suggestions for less direct requests. Locale packs can supply semantic examples and shortcut aliases.
-- Reduce CPU and memory overhead with a compact tokenizer, vocabulary pruning for installed scripts, bounded runtime threads and idle unloading. Keep the measured costs in [ML](../ML.md).
+- Keep calculation, conversions, web/path handling, app search and core actions working without inference; combine fuzzy matches, layout recovery and intent checks with model suggestions.
+- Runtime-bounded threads and idle unloading; see [ML](../ML.md). *(Vocabulary pruning per script was superseded by E23.)*
 
 ## Inherited · Voice
 
-- Use local `whisper.cpp` as the default engine. The native backend reduced packaging and memory costs compared with the Python alternatives tested. Drop Whisper Tiny because Russian and mixed-language recognition failed live tests. Offer Base by default, Small for higher accuracy and a voice-free install.
-- Listen on palette opening when enabled. Keep speech language independent of the UI. Provide microphone selection, a live test meter and capture diagnostics for quiet devices. Apply the same idle unloading policy as the intent worker.
+- *(Paused and omitted from default builds; see entries above.)* Historically used `whisper.cpp` (Base/Small, Tiny dropped), optional auto-listen, independent speech language, mic diagnostics and idle unloading.

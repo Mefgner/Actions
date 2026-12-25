@@ -17,7 +17,7 @@ Actions uses the Graphite 0.1 visual language, a quiet neutral interface with pr
 | Content | 18 inset, 10 gap, 1 separator |
 | Type | 19 input, 14 command, 12 secondary |
 | Rows | 56 in lists, 46 for the actions of a file. A long list scrolls after 5.5 rows |
-| Selection | Edge to edge, 3 × 14 indicator |
+| Selection | Edge to edge, 3 × 16 indicator |
 | Footer | 44 high, alternates between the effect of an action and keyboard hints |
 | Light / dark | Surface `#FBFBFA` / `#191A1C`, ink `#19191B` / `#F4F4F3` |
 | Feedback | Accent `#FE5722` / `#FF703F`, key travel 1–2, brief settling motion |

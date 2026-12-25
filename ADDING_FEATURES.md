@@ -1,6 +1,6 @@
 # Actions · Feature & Extension Guideline
 
-This guide is designed so that even small, low-cost AI models (e.g., GPT Luna, Gemini Hydrogen / Helium, Flash-Lite) can safely add actions, languages, and features without breaking UX invariants or scattering edits across files.
+This guide keeps additions localized and consistent so contributors and AI agents can safely add actions, languages, and features without breaking UX invariants or scattering edits across files.
 
 **Core language principle:** **English is the built-in core** of the app (UI defaults, action catalog, search grammar, base ML vocabulary). Every other language (`ru`, `uk`, `de`, `pl`, etc.) is an independent overlay in `locales/<lang>.json`.
 
@@ -126,12 +126,12 @@ Check(Search.Find("task manager").First().Id == Command.TaskManager, "en task ma
 ## 6. Recipe D: Wire an Action to the Local ML Model
 
 Trained labels, listed in `.model/intent/labels.json`:
-- Objects: `AUDIO`, `BRIGHTNESS`, `BROWSER`, `CALCULATOR`, `DOWNLOADS`, `EDITOR`, `MIC`, `SETTINGS`
-- Actions: `OPEN`, `CLOSE`, `MINIMIZE`, `MUTE`, `UNMUTE`, `INCREASE`, `DECREASE`, `SET`
+- Objects: `AUDIO`, `BRIGHTNESS`, `BROWSER`, `CALCULATOR`, `DOWNLOADS`, `EDITOR`, `MIC`, `SETTINGS`, `OTHER_OBJ`
+- Actions: `OPEN`, `CLOSE`, `MINIMIZE`, `MUTE`, `UNMUTE`, `INCREASE`, `DECREASE`, `SET`, `OTHER_ACT`
 
-If the desired `ACTION_OBJECT` pair already exists in the trained model (e.g., `OPEN_BROWSER` or `SET_BRIGHTNESS`):
-1. Set `ModelCommand: "OPEN_BROWSER"` on its `ActionSpec` in `Core/ActionCatalog.cs`.
-2. Add `"OPEN_BROWSER"` to `SUPPORTED` in `suggest.py`.
+If the desired `ACTION_OBJECT` pair already exists in the trained model (e.g., `SET_BRIGHTNESS`; `OPEN_BROWSER` is already wired):
+1. Set `ModelCommand: "<ACTION_OBJECT>"` on its `ActionSpec` in `Core/ActionCatalog.cs`.
+2. Add `"<ACTION_OBJECT>"` to `SUPPORTED` in `suggest.py`.
 3. Add positive and negative/rejection tests in `Checks.CheckModel`.
 
 ---
@@ -144,6 +144,7 @@ To add e.g. Ukrainian (`uk`), German (`de`), or Polish (`pl`):
 3. Translate `"ui"` and any `"actions"` entries (partial translations are valid; missing fields fall back to English).
 4. Fill `"search"`:
    - `leadingVerbs`, `blockingWords`, `negationWords`, `invalidNumberWords`, `trailingPrepositions`;
+   - `appAliases` (custom app name aliases), `questionPrefixes` (question starters ignored as commands), `semanticExamples` (locale phrasing hints);
    - `formulaPrefixes` (words before a formula, such as "calculate" or "how much is");
    - `transliteration` (optional: one letter of the script to Latin, so users can spell Latin app names in it);
    - `hiddenApps` (optional: parts of shortcut names to skip, such as "uninstall");
@@ -178,8 +179,7 @@ Get-Content .\.check\window.txt
 A task is complete only when:
 - `python tools/structure.py` prints `OK`. It also refreshes [MODULES.md](MODULES.md).
 - `dotnet build -c Release` succeeds with `0 Warning(s)` and `0 Error(s)`.
-- `check.txt` reports `OK - ... MiniLM CPU integration OK.`
-- `scenarios.txt` reports no `FAIL` or `PARTIAL`.
+- `check.txt` reports `OK`. (When Python and model files are installed, run `--check-model` and `--check-scenarios` and expect `MiniLM CPU integration OK` and no `FAIL`/`PARTIAL` in `scenarios.txt`.)
 - All new tests in `Checks.cs` pass.
 
 ---
@@ -193,4 +193,4 @@ Copy and fill in `<task>`:
 > Stay within: `<files or modules>`. If the task needs more, say why before editing them.
 > Done when: `<an observable result, agreed before the change>`.
 > Keep code and docs English-first (non-English only in `locales/*.json`), **but reply to me in the same language I am writing in**. Do not add dependencies.
-> Finish by running `python tools/structure.py`, `dotnet build -c Release`, `--check`, `--check-model` and `--check-scenarios`, and show the contents of `check.txt` and `scenarios.txt`.
+> Finish by running `python tools/structure.py`, `dotnet build -c Release`, and `--check` (plus `--check-model` and `--check-scenarios` when model files are installed), and show the contents of `check.txt` and `scenarios.txt`.

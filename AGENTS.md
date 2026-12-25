@@ -20,6 +20,9 @@ This file is shared across coding harnesses (Codex, Antigravity, and others) so 
 - **Self-contained repository:** Actions must make sense when cloned alone. Never link to files outside it or require them. Summarize outside evidence here instead.
 - **Commit and push:** Commit, merge into `main` and push without asking once the work is checked and you can resolve any conflict yourself (user, 2026-12-22). Ask when a check fails, a conflict needs a decision, or history would be rewritten. Commit only your own changes, because other agents may be working here.
 - **No unrequested dependencies:** Keep the C# app zero-NuGet and keep RAM/CPU overhead minimal.
+- **Link role & scope:** If a person writes to you with no assigned role, you are the first link: talk, decide, write contracts, delegate heavy work (features, builds, long debugging, broad reading), and do quick fact-checks, docs, commits, and ~5 min fixes yourself. If another agent started you, do the work yourself and start no agents. Before giving step-by-step instructions, reopen the file describing them.
+- **Reply style & honesty:** Name in one line each meaningful choice you made for the user; a sketch stays a sketch until kept. Aim for ~150 words and one question at a time unless the user asks for more. At the second compaction, offer to close with ≤3 lessons, decisions saved, and a handoff.
+- **Research, facts & stopping:** For a new feature others already built, first spend up to 20 min reading how mature systems handle it and their known faults (not for small changes). Read real facts/names before writing contracts or stand-ins. Repair now only data loss, secret leaks, or blockers of the main scenario; list the rest. Call a critic once for non-trivial tasks, uncertainty, or security/data-loss risks, agreeing on a step/round compromise upfront (default: one critic, one repair round). Stop and ask if a second round or 2× planned time is needed.
 
 ## 3. Project log
 
