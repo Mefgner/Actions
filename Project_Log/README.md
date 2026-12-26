@@ -8,9 +8,10 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 
 ## Latest changes
 
+- **2026-12-26 · Accepted.** [Quality before savings](working-style.md).
 - **2026-12-22 · Implemented.** The repository is [public under MIT, with releases](architecture.md#2026-12-22--public-repository-and-releases).
 - **2026-12-22 · Implemented.** [Primary and secondary shortcut](product.md#2026-12-22--primary-and-secondary-shortcut), each with its own list in Settings.
-- **2026-12-22 · Implemented.** Setup is [one file with .NET](architecture.md#2026-12-22--setup-is-one-file-with-net-inside) and [Python](architecture.md#2026-12-22--setup-brings-its-own-python) inside. Nothing else has to be installed.
+- **2026-12-22 · Implemented.** Setup is [one file with .NET](architecture.md#2026-12-22--setup-is-one-file-with-net-inside) and [Python](architecture.md#2026-12-22--setup-brings-its-own-python) inside. Nothing else is needed.
 - **2026-12-22 · Implemented.** [Harmless functions apply at once](product.md#2026-12-22--harmless-functions-apply-at-once), such as volume.
 - **2026-12-22 · Implemented.** [Steady list with visible actions](product.md#2026-12-22--steady-list-with-visible-actions) and file search by name, with Recent, Frequent and Pinned on Home. Flowing cards were rejected. Tried live and packaged in Setup 0.4.0.
 - **2026-12-22 · Accepted.** [Question the interaction first](product.md#2026-12-22--question-the-interaction-first): is typing the fastest way, and does it fit a palette?
@@ -30,6 +31,7 @@ Make Actions worth reopening for a recurring task. Follow the interaction throug
 | [Product and interaction](product.md) | Everyday use, shortcuts, confirmation, home, volume, visual design |
 | [Architecture and delivery](architecture.md) | Repository, Windows integration, localization, installation |
 | [Search, models and speech](models.md) | Search behavior, model choices, rejected technologies, voice |
+| [Ways of working](working-style.md) | Agent instructions |
 
 Entries marked *Inherited* preserve earlier decisions whose exact dates were not recorded. The [pre-migration snapshot](archive/2026-12-21-decisions.md) retains the original detail.
 

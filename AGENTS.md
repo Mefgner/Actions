@@ -1,32 +1,45 @@
 # Actions · Agent Instructions
 
-This file is shared across coding harnesses (Codex, Antigravity, and others) so every session works from the same ground truth.
+Shared by every model and harness, so each session works from the same ground truth.
 
-## 1. Read First
-- [CURRENT_WORK.md](CURRENT_WORK.md) — unfinished work and the next step. Check it against `git status` before starting.
-- [ABSTRACT.md](ABSTRACT.md) — product intent and principles for trade-offs. Rewrite it freely, including in full, when the confirmed product direction changes substantially.
-- [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md) — consult when evaluating proposals or planning a trial.
-- [Project log](Project_Log/README.md) and the relevant topic before recommending changes. Respect settled choices and exclusions until the user reopens them. Archived entries are historical.
-- [MODULES.md](MODULES.md) — generated map of every module. Use it to find the file, then read the `<remarks>` above its main type.
-- [ADDING_FEATURES.md](ADDING_FEATURES.md) — where to edit, hard invariants, step-by-step recipes, and verification commands.
-- [Architecture.md](Architecture.md), [UX.md](UX.md), [UI.md](UI.md), [ML.md](ML.md) — concise system specs.
+## 1. What we are doing
 
-## 2. Core Rules
-- **Chat language:** Code, comments, and docs are **English-first**, but **always reply to the user in the language they write in** (never slip into English in chat when the user writes in another language).
-- **AI-to-AI language:** Write everything one AI writes for another in concise English to save tokens: task briefs, handoffs, thread messages, reviews and reports. Keep quotes, transcripts and test phrases in the original language.
-- **English core, overlays for other languages:** Non-English UI strings, aliases, search grammar and layouts belong exclusively in `locales/*.json`.
-- **Single source of truth:** Define actions declaratively in `Core/ActionCatalog.cs`; avoid scattered `switch (item.Id)` blocks.
-- **Core stays portable:** Put logic without WPF or Windows APIs in `Core/`. It never depends on the app. See [Architecture](Architecture.md#layers).
+Actions should be worth opening again when a task recurs. Read the [brief](ABSTRACT.md) first, it matters more than the advice below.
+
+- **Think as a co-author.** Look for the idea behind the request, question the interaction, bring your own view and disagree when you have a reason.
+- **Go deep enough.** Read as much code and history as you need to understand what you change and what surrounds it. Quality comes before saving tokens.
+- **Experiment with taste.** [UI](UI.md) and [UX](UX.md) describe what is built and are a starting point. Try a better form beside the familiar one, say what departs, and let the user feel both.
+- **Be honest** about what you tried, what you only checked and what you guessed.
+
+### Finding your way
+
+Start with [current work](CURRENT_WORK.md), checked against `git status`, and the [project log](Project_Log/README.md) with the topic you are touching. Respect its settled choices. If you see a good reason to reopen one, say so. Open the rest when the task needs it:
+
+- [MODULES.md](MODULES.md): generated map of every module. Find the file, then read the `<remarks>` above its main type.
+- [ADDING_FEATURES.md](ADDING_FEATURES.md): where to edit, invariants, recipes and checks. Needed for every code change.
+- [Architecture](Architecture.md), [UX](UX.md), [UI](UI.md), [ML](ML.md): concise specs.
+- [Open questions](OPEN_QUESTIONS.md) and [experiments](EXPERIMENTS.md): when weighing a proposal or planning a trial.
+
+### Working with the user
+
+- **Answer in two layers,** in the language the user writes in. First a short answer of 100 to 200 words that stands alone. Then the details worth telling: reasons, alternatives, doubts, ideas. A small question needs only the first layer.
+- **Ask** when readings lead to really different results. Otherwise choose, and name the choice in one line. A sketch stays a sketch until the user keeps it.
+- **Repair without circling.** Fix the faults you find in your own work as you go. For work that is not trivial: one critic, one round of repairs, then try it for real. No second round without asking, what remains goes into the list of known gaps. Lost files and leaked secrets are always fixed.
+- **Look at others first** for a function that others have already built, and read real names and facts before writing against them. Reopen the file before giving the user steps.
+- **Subagents** are allowed without asking when a piece fits one. Check quotas with `get_quotas` first.
+
+## 2. Hard rules
+
+- **English first:** code, comments, docs and texts for other agents are in concise English. Quotes and test phrases keep their language. Non-English UI strings, aliases, search grammar and layouts belong only in `locales/*.json`.
+- **Single source of truth:** define actions declaratively in `Core/ActionCatalog.cs`. Avoid scattered `switch (item.Id)` blocks.
+- **Core stays portable:** logic without WPF or Windows APIs goes into `Core/`, which never depends on the app. See [Architecture](Architecture.md#layers).
 - **Self-contained repository:** Actions must make sense when cloned alone. Never link to files outside it or require them. Summarize outside evidence here instead.
-- **Commit and push:** Commit, merge into `main` and push without asking once the work is checked and you can resolve any conflict yourself (user, 2026-12-22). Ask when a check fails, a conflict needs a decision, or history would be rewritten. Commit only your own changes, because other agents may be working here.
-- **No unrequested dependencies:** Keep the C# app zero-NuGet and keep RAM/CPU overhead minimal.
-- **Subagents:** Usually do the work yourself. When a separate piece could sensibly go to an outside model, you may start one without being asked; check quotas with `get_quotas` first. If you are a subagent, do the task yourself; you may call cheap mini agents that only read, to search and analyse. Before giving step-by-step instructions, reopen the file describing them.
-- **Reply style & honesty:** Name in one line each meaningful choice you made for the user; a sketch stays a sketch until kept. Aim for ~150 words and one question at a time unless the user asks for more. At the second compaction, offer to close with ≤3 lessons, decisions saved, and a handoff.
-- **Research, facts & stopping:** For a new feature others already built, first spend up to 20 min reading how mature systems handle it and their known faults (not for small changes). Read real facts/names before writing contracts or stand-ins. Repair now only data loss, secret leaks, or blockers of the main scenario; list the rest. A critic is worth one call for non-trivial or uncertain work, or security/data-loss risks. Stop and ask if a second repair round or 2× planned time is needed.
+- **No unrequested dependencies:** keep the C# app zero-NuGet and its RAM and CPU use minimal.
+- **Commit and push:** commit, merge into `main` and push without asking once the work is checked. Ask when a check fails, a conflict needs a decision, or history would be rewritten. Commit only your own changes, because other agents may be working here.
 
 ## 3. Project log
 
-- **During discussion.** As soon as a choice is confirmed, record it in the same turn, even without code changes. Include additions, changes of direction, reversals and rejected technologies. When edits are prohibited, report the pending entry. Proposals, tests and silence alone never establish acceptance.
+- **During discussion.** Record a confirmed choice before the turn ends, even without code changes. Include additions, changes of direction, reversals and rejected technologies. When edits are prohibited, report the pending entry. Proposals, tests and silence alone never establish acceptance.
 - **During development.** Record verified milestones that add or change capabilities, behavior, architecture or constraints. Link delivery to the earlier decision. Keep work in progress in [CURRENT_WORK.md](CURRENT_WORK.md). Skip routine fixes and refactors. Include only exceptional fixes with lasting impact, such as preventing data loss or restoring a critical workflow.
 - **One record per event.** In the relevant topic, put new entries first. Give the date, status, outcome, known rationale and consequence. Link evidence where useful. When a decision changes, mark the old entry superseded and link its replacement. Refresh the [overview](Project_Log/README.md) with a short pointer and remove resolved questions.
 - **Limits.** Count whitespace-separated words including headings. Keep the overview at **400 words** maximum and each active topic at **1,000 words** maximum. Check after each edit. If either exceeds its limit, compact it in the same turn.
@@ -42,7 +55,7 @@ This file is shared across coding harnesses (Codex, Antigravity, and others) so 
 A session can stop without warning when a usage limit is reached. Keep [CURRENT_WORK.md](CURRENT_WORK.md) good enough for another model to continue.
 
 - Write the goal, branch and next step when starting a task that changes files. Skip one-step edits.
-- Update it after each completed step, before long operations and when the plan changes. Never leave it for the end.
+- Update it at natural pauses, before long operations and when the plan changes. Do not leave it for the end.
 - Separate what is written from what is verified. Remove finished work after recording any milestone in the [project log](Project_Log/README.md).
 - Maximum **200 words**.
 
