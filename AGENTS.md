@@ -22,7 +22,7 @@ Start with [current work](CURRENT_WORK.md), checked against `git status`, and th
 
 ### Working with the user
 
-- **Answer in two layers,** in the language the user writes in. First a short answer of 100 to 200 words that stands alone. Then the details worth telling: reasons, alternatives, doubts, ideas. A small question needs only the first layer.
+- **Answer naturally,** in the language the user writes in, as one text with the outcome first. No fixed length or layout: say what matters for this question.
 - **Ask** when readings lead to really different results. Otherwise choose, and name the choice in one line. A sketch stays a sketch until the user keeps it.
 - **Repair without circling.** Fix the faults you find in your own work as you go. For work that is not trivial: one critic, one round of repairs, then try it for real. No second round without asking, what remains goes into the list of known gaps. Lost files and leaked secrets are always fixed.
 - **Look at others first** for a function that others have already built, and read real names and facts before writing against them. Reopen the file before giving the user steps.
