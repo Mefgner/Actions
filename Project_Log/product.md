@@ -2,6 +2,10 @@
 
 [Project log](README.md) · [Current behavior](../UX.md) · [Visual specification](../UI.md)
 
+## 2026-12-27 · The build is not shared with friends
+
+**Rejected by the user** ("Это вычеркиваем"), no reason given. Pre-release 0.4.3 stays published. It was never tried on Windows 10, on a computer without .NET, or with microphone and Russian speech in the voice setup.
+
 ## 2026-12-22 · Primary and secondary shortcut
 
 **Accepted and implemented** in Setup 0.4.3, tried live. The user chooses a primary chord and a secondary double tap of Alt, Ctrl, AltGr or Shift, each from its own list. Either can be off.
@@ -62,10 +66,7 @@
 
 ## Milestones
 
-- **2026-12-21 · Implemented.** Added the Graphite interface, pinned commands and the recent-file shelf on Home, and the double left Alt gesture (`52ed13b`).
-- **2026-12-19 · Implemented.** Added inline tools, web search, app launching and settings (`d6772fb`), then history and theme selection (`8610a1c`).
-- **2026-12-19 · Implemented.** Unified volume changes (`de04d6b`, `5aae2e7`).
-- **2026-12-18 · Implemented.** First Windows palette and live preview of relative volume changes (`17583c5`, `833caea`).
+From 2026-12-18 to 21: [archive](archive/2026-12-27-product.md).
 
 ## Inherited · Everyday use
 
