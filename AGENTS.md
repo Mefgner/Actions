@@ -2,6 +2,8 @@
 
 Shared by every model and harness, so each session works from the same ground truth.
 
+> **Subagent briefed by another agent** (not a handoff to a new main chat)? Your brief sets the task. Follow [Hard rules](#2-hard-rules) and flag architectural choices. Skip orchestration, quotas and log upkeep (cheap read-only search help is fine); commit only if the brief asks.
+
 ## 1. What we are doing
 
 Actions should be worth opening again when a task recurs. Read the [brief](ABSTRACT.md) first, it matters more than the advice below.
@@ -24,9 +26,9 @@ Start with [current work](CURRENT_WORK.md), checked against `git status`, and th
 
 - **Answer naturally,** in the language the user writes in, as one text with the outcome first. No fixed length or layout: say what matters for this question.
 - **Ask** when readings lead to really different results. Otherwise choose, and name the choice in one line. A sketch stays a sketch until the user keeps it.
-- **Repair without circling.** Fix the faults you find in your own work as you go. For work that is not trivial: one critic, one round of repairs, then try it for real. No second round without asking, what remains goes into the list of known gaps. Lost files and leaked secrets are always fixed.
+- **Repair without circling.** Fix your own faults as you go. When a critic is used, run one pass and one repair round, then try it for real; ask before another round and list remaining gaps. Lost files and leaked secrets are always fixed.
 - **Look at others first** for a function that others have already built, and read real names and facts before writing against them. Reopen the file before giving the user steps.
-- **Subagents** are allowed without asking when a piece fits one. Check quotas with `get_quotas` first.
+- **See it through and subagents.** Own the result until ready to try without reminders. For a multi-part goal, the user asks you to delegate building and checking; for one concrete task, do it yourself, and the user also asks for cheap web/code scouts, a fresh critic (when uncertain, hard to undo or touching data/secrets) and a cheap runner for verbose test loops where helpful. Call `get_quotas` once at real work start and focus on noticeable imbalances or active offers without bending the work.
 
 ## 2. Hard rules
 
@@ -39,11 +41,10 @@ Start with [current work](CURRENT_WORK.md), checked against `git status`, and th
 
 ## 3. Project log
 
-- **During discussion.** Record a confirmed choice before the turn ends, even without code changes. Include additions, changes of direction, reversals and rejected technologies. When edits are prohibited, report the pending entry. Proposals, tests and silence alone never establish acceptance.
-- **During development.** Record verified milestones that add or change capabilities, behavior, architecture or constraints. Link delivery to the earlier decision. Keep work in progress in [CURRENT_WORK.md](CURRENT_WORK.md). Skip routine fixes and refactors. Include only exceptional fixes with lasting impact, such as preventing data loss or restoring a critical workflow.
-- **One record per event.** In the relevant topic, put new entries first. Give the date, status, outcome, known rationale and consequence. Link evidence where useful. When a decision changes, mark the old entry superseded and link its replacement. Refresh the [overview](Project_Log/README.md) with a short pointer and remove resolved questions.
-- **Limits.** Count whitespace-separated words including headings. Keep the overview at **400 words** maximum and each active topic at **1,000 words** maximum. Check after each edit. If either exceeds its limit, compact it in the same turn.
-- **Compaction.** Keep current direction, exclusions, latest milestones and links in the overview. Move older detail into topics. Save replaced history under `Project_Log/archive/YYYY-MM-DD-<topic>.md` with a unique suffix if needed. Link it from the active file and repair relative links. Retain all binding decisions in active topics, splitting by subject if needed. Never overwrite an archive or treat it as current guidance.
+- **During discussion.** Record confirmed choices (additions, reversals, rejected tech) before the turn ends, even without code. When edits are prohibited, report the pending entry. Proposals, tests and silence alone are not acceptance.
+- **During development.** Record verified milestones changing capabilities, behavior, architecture or constraints, linked to the earlier decision. Skip routine fixes and refactors unless they prevent data loss or restore a critical workflow. Keep unfinished work in [CURRENT_WORK.md](CURRENT_WORK.md).
+- **Format.** Newest first in the relevant topic: date, status, outcome, rationale and consequence. Mark replaced entries superseded, link their replacement, refresh [overview](Project_Log/README.md) and drop resolved questions.
+- **Limits and compaction.** Count words including headings: **400** max for overview, **1,000** max per topic (and `AGENTS.md`). Compact in the same turn when over limit: move replaced history to `Project_Log/archive/YYYY-MM-DD-<topic>.md`, link it and repair relative links. Retain all binding decisions in active topics (split by subject if needed); never overwrite archives or treat them as active guidance.
 
 ### Document ownership
 
